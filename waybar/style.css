@@ -248,6 +248,16 @@ button:hover {
     color: #ff4444;
 }
 
+#custom-updates.error {
+    background-color: #302040;
+    color: #dda6ff;
+}
+
+#custom-updates.busy {
+    background-color: #142a40;
+    color: #78c8ff;
+}
+
 /* ── Audio — muted olive ────────────────────────────────── */
 #pulseaudio {
     background-color: #1e2230;

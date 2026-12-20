@@ -34,6 +34,10 @@ phase_P1() {
     # no `-e`, so an unchecked failure here used to reboot the machine anyway and
     # hand a broken phase 1 to phase 2. Rebooting on top of a failed setup.sh is
     # the worst possible response, because the evidence scrolls away with it.
+    # Only the matching Fedora composefs failure and stock Btrfs layout.
+    # Run before layering, while the booted deployment is still the default.
+    run_step_warn "COMPOSEFS_REMOUNT" "Checking Fedora composefs mount settings" \
+        sudo -n /usr/bin/python3 -I "$HERE/scripts/repair-composefs.py" --apply
     bash "$HERE/setup.sh"    || return 1
     bash "$HERE/packages.sh" || return 1
     bash "$HERE/scripts/setup-orchestrator-service.sh" || return 1

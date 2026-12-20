@@ -34,118 +34,37 @@ last_error_line() {                    # $1 = the BEGIN marker line for this run
     ' "$LOG" 2>/dev/null
 }
 
-# OS check uses the shared "last known good" cache from lib-updates.sh:
-# os_refresh_cache() does a live check (with retries) and falls back to the
-# last successful result when a repo is unreachable. OS_FRESHNESS records
-# whether the data is fresh / stale / never-checked for this session.
-OS_FRESHNESS="fresh"
-refresh_os_cache() { OS_FRESHNESS="$(os_refresh_cache)"; }
-# Language packages are queried per container over the network, so like the OS
-# check they are read ONCE per session and reused, keeping the summary and the
-# actions in agreement.
+# Show the saved snapshot immediately. Revalidate actionable rows under
+# the operation lock before passing them to any package manager.
 refresh_langpkg() { LP_ROWS="$(langpkg_update_rows)" && LP_OK=1 || LP_OK=0; }
-os_raw_cached()    { os_cached_raw; }
-
-# User-local app updates are queried once per session (network call) and reused
-# across redraws, mirroring the OS cache. Refreshed after a user-local update.
+os_raw_cached() { os_cached_raw; }
 UL_ROWS=""
-refresh_userlocal() { UL_ROWS="$(userlocal_update_rows)"; }
+UL_OK=1
+refresh_userlocal() { UL_ROWS="$(userlocal_update_rows)" && UL_OK=1 || UL_OK=0; }
 
-# ── Summary screen (always shows every section) ──────────────────────────
 show_summary() {
-    # Gather (OS comes from the per-session cache, not a fresh slow check)
-    # Same rule as the Waybar indicator: a count that could not be obtained must
-    # not be printed as if it were zero.
-    FP_COUNT="$(flatpak_count)" && FP_RC=0 || FP_RC=$?
-    OS_RAW="$(os_raw_cached)"
-    OS_STAGED="$(os_staged)"
-    OS_STATE="$(os_parse_state "$OS_RAW")"
-    OS_PENDING="$(os_parse_pending "$OS_RAW")"
-
     clear
-    echo "╔══════════════════════════════════════════════════╗"
-    echo "║   System Updates                                 ║"
-    echo "╚══════════════════════════════════════════════════╝"
-    echo ""
-
-    # ── Flatpak ──
-    echo "  Flatpak apps          last updated: $(flatpak_last_label)"
-    if [[ "$FP_RC" -ne 0 ]]; then
-        echo "    Updates:    could not check (remote unreachable)"
-    else
-        echo "    Updates:    $FP_COUNT"
-    fi
-    echo ""
-
-    # ── Containers (dynamic) ──
-    echo "  Containers"
-    local found=0
-    while IFS= read -r c; do
-        [[ -z "$c" ]] && continue
-        found=1
-        local mark=""; container_is_stale "$c" && mark=" ⚠"
-        printf '    %-22s last updated: %s%s\n' "$c" "$(container_age_label "$c")" "$mark"
-    done < <(discover_distrobox; discover_toolbox)
-    [[ "$found" -eq 0 ]] && echo "    (none found)"
-    echo ""
-
-    # ── Language packages inside containers (npm -g / pip --user) ──
-    local lp_count; lp_count="$(printf '%s' "$LP_ROWS" | grep -c . || true)"
-    echo "  Language packages     last updated: $(upd_age_label langpkg)"
-    if [[ "$LP_OK" -ne 1 ]]; then
-        echo "    could not check — an npm/pip query failed"
-        langpkg_errors | sed 's/^/    /'
-    elif [[ "$lp_count" -gt 0 ]]; then
-        while IFS=$'\t' read -r lc lmgr lname lcur lnew; do
-            [[ -z "$lname" ]] && continue
-            printf '    %-10s %-4s %-22s %s → %s\n' "$lc" "$lmgr" "$lname" "$lcur" "$lnew"
-        done <<< "$LP_ROWS"
-    else
-        echo "    up to date"
-    fi
-    echo ""
-
-    # ── User-local apps (GitHub-release tools without a package/self updater) ──
-    local ul_count; ul_count="$(printf '%s' "$UL_ROWS" | grep -c . || true)"
-    echo "  User-local apps"
-    if [[ "$ul_count" -gt 0 ]]; then
-        while IFS=$'\t' read -r uname ucur unew; do
-            [[ -z "$uname" ]] && continue
-            printf '    %-22s %s → %s\n' "$uname" "$ucur" "$unew"
-        done <<< "$UL_ROWS"
-    else
-        echo "    up to date"
-    fi
-    echo ""
-
-    # ── Fedora OS ──
-    echo "  Fedora OS             last updated: $(os_last_label)"
-    echo "    Current:    $(os_current_version)"
-    if [[ "$OS_STAGED" -eq 1 ]]; then
-        echo "    Available:  staged — reboot to apply"
-        echo "    Packages:   (staged)"
-    elif [[ "$OS_FRESHNESS" == "none" ]]; then
-        echo "    Available:  not yet checked (repo unreachable)"
-        echo "    Packages:   ?"
-    elif [[ "$OS_PENDING" -eq 1 ]]; then
-        echo "    Available:  $(os_parse_version "$OS_RAW")"
-        echo "    Packages:   $(os_parse_pkgcount "$OS_RAW")  (total to upgrade)"
-        [[ "$OS_FRESHNESS" == "stale" ]] && echo "    Checked:    $(os_cache_date)  (cached — repo offline now)"
-    else
-        echo "    Available:  up to date"
-        echo "    Packages:   0"
-        [[ "$OS_FRESHNESS" == "stale" ]] && echo "    Checked:    $(os_cache_date)  (cached — repo offline now)"
-    fi
-    if [[ "$OS_PENDING" -eq 1 ]]; then
-        local sec reg pc
-        sec="$(os_parse_sec_total "$OS_RAW")"
-        pc="$(os_parse_pkgcount "$OS_RAW")"
-        reg=$(( ${pc:-0} - sec )); [[ "$reg" -lt 0 ]] && reg=0
-        echo "    Security:   $sec  (packages with a security advisory)"
-        echo "    Regular:    $reg  (all other updates)"
-    fi
-    echo ""
+    echo "  SYSTEM UPDATES"
     bar
+    python3 "$SCRIPT_DIR/updates-display.py" menu "$UPDATES_SNAPSHOT"
+    if updates_busy; then echo "  ⟳  Refresh in progress…"; fi
+    bar
+    echo "  1  Flatpak                 5  Fedora OS"
+    echo "  2  Containers              6  Update everything"
+    echo "  3  Language packages       7  Full update list"
+    echo "  4  User-local apps         h  History and errors"
+    echo "  r  Refresh                 q  Close"
+    echo ""
+}
+
+history() {
+    if [[ ! -s "$LOG" ]]; then
+        echo "No update history yet."
+        [[ -t 0 ]] && read -rp "Press Enter to close…" _
+        return 0
+    fi
+    # Keep terminal escapes out of logs displayed in the pager.
+    LESSSECURE=1 less +G --prompt=' Newest last · ?FAIL to search backwards · q to close ' "$LOG"
 }
 
 # ── Update actions (each returns 0 on success, 1 on failure) ──────────────
@@ -379,7 +298,13 @@ do_userlocal() {
     # Update GitHub-release tools that have no package/self updater (e.g. yazi)
     # by re-running each one's own setup script, recorded in its manifest.
     local rc=0 name cur new updater manifest
+    if [[ "$UL_OK" -ne 1 ]]; then
+        echo "  ✗ Incomplete version check. $(userlocal_error)"
+        log_line "FAIL user-local version check: $(userlocal_error)"
+        rc=1
+    fi
     if [[ -z "$UL_ROWS" ]]; then
+        [[ "$rc" -eq 0 ]] || return 1
         echo ""; echo "── User-local apps ──────────────────────────────────"
         echo "  ✔ All user-local apps up to date."
         return 2
@@ -537,9 +462,6 @@ do_os() {
 }
 
 ask_reboot() {
-    # Recompute the badge before prompting so the icon already shows red
-    # ("staged — reboot to apply") while the user decides, instead of only after.
-    refresh_waybar
     echo ""; read -rp "  Reboot now to apply the OS update? [y/N] " rb
     [[ "$rb" =~ ^[Yy]$ ]] && systemctl reboot
 }
@@ -568,37 +490,34 @@ show_list() {
                 [[ -z "$appid" ]] && continue
                 printf '  %-*s  %-*s →  %s\n' "$NAME_W" "$appid" "$VER_W" "$cur" "$avail"
             done < <(flatpak_update_rows)
-        else
+        elif [[ "$fp_rc" -eq 0 ]]; then
             echo "  (up to date)"
         fi
         echo ""
 
-        # OS — table of package name | current → new (from session cache)
         echo "FEDORA OS"
-        local os_raw; os_raw="$(os_raw_cached)"
-        if [[ "$(os_parse_pending "$os_raw")" -eq 1 ]]; then
-            local sec pc reg
-            sec="$(os_parse_sec_total "$os_raw")"; pc="$(os_parse_pkgcount "$os_raw")"
-            reg=$(( ${pc:-0} - sec )); [[ "$reg" -lt 0 ]] && reg=0
-            printf '  %s → %s   (Security: %s, Regular: %s)\n\n' \
-                "$(os_current_version)" "$(os_parse_version "$os_raw")" "$sec" "$reg"
-            printf '  %-*s  %-*s    %s\n' "$NAME_W" "Package" "$VER_W" "Current" "New"
-            printf '  %s\n' "$(printf '─%.0s' $(seq 1 $((NAME_W + VER_W + 18))))"
-            # Parse "name oldver -> newver" from the Upgraded: section.
-            # --preview is a separate (flaky) call; if it returns no rows,
-            # show a clear fallback instead of a misleading empty table.
-            local table
-            table="$(rpm-ostree upgrade --preview 2>/dev/null \
-                | awk '/Upgraded:/{p=1;next} /Removed:|Added:|Downgraded:/{p=0} p && NF>=3 {print}' \
-                | awk -v nw="$NAME_W" -v vw="$VER_W" \
-                    '{ name=$1; old=$2; new=$4; printf "  %-*s  %-*s →  %s\n", nw, name, vw, old, new }')"
+        local os_raw table
+        os_raw="$(os_raw_cached)"
+        if [[ "$(os_staged)" == 1 ]]; then
+            echo "  Reboot to apply the staged deployment."
+        elif [[ "$(os_parse_pending "$os_raw")" == 1 ]]; then
+            table="$(updates_packages)"
             if [[ -n "$table" ]]; then
-                printf '%s\n' "$table"
+                printf '%s\n' "$table" | sed 's/^/  /'
             else
-                echo "  (package list temporarily unavailable — a repo is busy;"
-                echo "   $pc packages are pending, shown above)"
+                echo "  Package details unavailable. Last check: $(os_cache_date)"
             fi
+        elif [[ "$(os_parse_state "$os_raw")" == current ]]; then
+            echo "  No automatic upgrade at $(os_cache_date)."
         else
+            echo "  Could not check."
+        fi
+        echo ""
+        echo "LANGUAGE PACKAGES"
+        [[ "$LP_OK" -eq 1 ]] || langpkg_errors
+        if [[ -n "$LP_ROWS" ]]; then
+            printf '%s\n' "$LP_ROWS" | awk -F '\t' '{print "  " $1 " (" $2 ") " $3 "  " $4 " → " $5}'
+        elif [[ "$LP_OK" -eq 1 ]]; then
             echo "  (up to date)"
         fi
         echo ""
@@ -619,6 +538,7 @@ show_list() {
         # User-local apps
         local ulc; ulc="$(printf '%s' "$UL_ROWS" | grep -c . || true)"
         echo "USER-LOCAL APPS ($ulc)"
+        [[ "$UL_OK" -eq 1 ]] || echo "  Could not check all apps. $(userlocal_error)"
         if [[ "$ulc" -gt 0 ]]; then
             printf '  %-*s  %-*s    %s\n' "$NAME_W" "Tool" "$VER_W" "Current" "New"
             printf '  %s\n' "$(printf '─%.0s' $(seq 1 $((NAME_W + VER_W + 18))))"
@@ -626,35 +546,42 @@ show_list() {
                 [[ -z "$uname" ]] && continue
                 printf '  %-*s  %-*s →  %s\n' "$NAME_W" "$uname" "$VER_W" "$ucur" "$unew"
             done <<< "$UL_ROWS"
-        else
+        elif [[ "$UL_OK" -eq 1 ]]; then
             echo "  (up to date)"
         fi
     } | less -R --prompt=' ↑/↓ scroll   ·   press q to return to the menu '
 }
 
-# ── Refresh Waybar after any change ──────────────────────────────────────
-# Recompute the cache via the heavy worker (--compute) in the background; when it
-# finishes it writes the cache and signals Waybar (SIGRTMIN+8) to redraw at once.
-# setsid -f fully detaches it so the recompute still completes (and the icon still
-# updates) even when this menu's terminal closes right after — e.g. on Cancel.
 refresh_waybar() {
-    setsid -f "$SCRIPT_DIR/updates-waybar.sh" --compute >/dev/null 2>&1 || \
-        ( "$SCRIPT_DIR/updates-waybar.sh" --compute >/dev/null 2>&1 & )
+    # Detached workers must never inherit the menu or transaction lock.
+    setsid -f "$SCRIPT_DIR/updates-waybar.sh" "${1:---compute}" 8>&- 9>&- </dev/null >/dev/null 2>&1
 }
 
-# Every exit path (Cancel, Ctrl-C, end of an action) ends with one recompute, so
-# the icon always reflects the real post-session state — including an update that
-# silently failed (its count stays > 0, so the badge stays lit).
-trap refresh_waybar EXIT
+# A failed action stays visible until that source succeeds. Fedora has its
+# own target-aware failure record in lib-updates.sh.
+run_action() {
+    local source="$1" result
+    "do_$source"; result=$?
+    if [[ "$source" != os ]]; then
+        if (( result == 0 || result == 2 )); then
+            rm -f "$LOG_DIR/updates-failed-$source"
+        else
+            printf '%s (%s)\n' "$source" "$(date '+%F %R')" > "$LOG_DIR/updates-failed-$source"
+        fi
+    fi
+    return "$result"
+}
 
 # ── Run "everything" with continue-on-error + summary ─────────────────────
 do_everything() {
     local r_fp r_ct r_lp r_ul r_os
-    do_os;         r_os=$?
-    do_flatpak;    r_fp=$?
-    do_containers; r_ct=$?
-    do_langpkg;    r_lp=$?
-    do_userlocal;  r_ul=$?
+    run_action os;         r_os=$?
+    run_action flatpak;    r_fp=$?
+    run_action containers; r_ct=$?
+    refresh_langpkg
+    run_action langpkg;    r_lp=$?
+    refresh_userlocal
+    run_action userlocal;  r_ul=$?
     echo ""; bar
     echo "  Results:"
     case "$r_os" in
@@ -679,52 +606,80 @@ do_everything() {
           || ( "$r_lp" -ne 0 && "$r_lp" -ne 2 ) ]]; then
         echo ""; echo "    Some steps failed — full output logged to:"; echo "      $LOG"
     fi
-    [[ "$r_os" -eq 0 ]] && ask_reboot
+    [[ "$r_os" -eq 0 ]] && reboot_pending=1
 }
 
 # ── Main loop ─────────────────────────────────────────────────────────────
-# One OS check at startup (with retries), reused for the whole session so the
-# summary and the list always agree. Refreshed only after an OS update.
-clear
-echo "Checking for updates… (querying repositories, please wait)"
+if [[ "${1:-}" == --history ]]; then history; exit 0; fi
+mkdir -p "$CACHE_DIR"
+exec 8>"$CACHE_DIR/updates-menu.lock" || exit 1
+if ! flock -n 8; then
+    echo "An update menu is already open."
+    command -v notify-send >/dev/null && notify-send "System updates" "An update menu is already open."
+    exit 0
+fi
+exec 9>"$UPDATES_LOCK" || exit 1
 log_line "=== update menu session started ==="
-refresh_os_cache
-refresh_userlocal
-refresh_langpkg
+refresh_waybar
+
+# A timeout redraws only if the background check changed the snapshot or
+# the lock state. Never wait for the network to accept a key or close.
+snapshot_id() {
+    stat -c '%y' "$UPDATES_SNAPSHOT" 2>/dev/null
+    if updates_busy; then echo busy; fi
+}
+
+finish_action() {
+    flock -u 9
+    updates_signal
+    refresh_waybar
+}
 
 while true; do
+    before="$(snapshot_id)"
     show_summary
-    echo ""
-    echo "  What would you like to do?"
-    echo ""
-    echo "    1) Update Flatpak apps      (fastest, no reboot)"
-    echo "    2) Update containers        (no reboot)"
-    echo "    3) Update language packages (npm/pip inside containers, no reboot)"
-    echo "    4) Update user-local apps   (no reboot)"
-    echo "    5) Update Fedora OS         (reboot required)"
-    echo "    6) Update everything        (OS → apps → containers → language → user-local)"
-    echo "    7) Show update list"
-    echo "    q) Cancel"
-    echo ""
-    read -rp "  Choice: " choice
-
+    if [[ -t 0 ]]; then
+        printf '  Choice: '
+        while ! read -rsn1 -t 1 choice; do
+            [[ "$?" -gt 128 ]] || exit 0
+            if [[ "$(snapshot_id)" != "$before" ]]; then
+                before="$(snapshot_id)"
+                show_summary
+                printf '  Choice: '
+            fi
+        done
+        echo ""
+    else
+        read -r choice || break
+    fi
     case "$choice" in
-        1) do_flatpak    && echo "  ✔ Done." || echo "  ✗ Failed."; refresh_waybar
-           echo ""; read -rp "  Press Enter to return to menu…" _ ;;
-        2) do_containers && echo "  ✔ Done." || echo "  ✗ Some failed."; refresh_waybar
-           echo ""; read -rp "  Press Enter to return to menu…" _ ;;
-        3) do_langpkg; rc=$?; [[ "$rc" -eq 0 || "$rc" -eq 2 ]] && echo "  ✔ Done." || echo "  ✗ Some failed."
-           refresh_waybar
-           echo ""; read -rp "  Press Enter to return to menu…" _ ;;
-        4) do_userlocal; rc=$?; [[ "$rc" -eq 0 || "$rc" -eq 2 ]] && echo "  ✔ Done." || echo "  ✗ Some failed."
-           refresh_waybar
-           echo ""; read -rp "  Press Enter to return to menu…" _ ;;
-        5) if do_os; then ask_reboot; fi; refresh_os_cache; refresh_waybar
-           echo ""; read -rp "  Press Enter to return to menu…" _ ;;
-        6) do_everything; refresh_os_cache; refresh_waybar
-           echo ""; read -rp "  Press Enter to return to menu…" _ ;;
-        7) show_list; refresh_waybar ;;       # less → returns straight to menu
         q|Q|"") break ;;
-        *) echo "  Unknown option."; sleep 1 ;;
+        h|H) history; continue ;;
+        r|R) refresh_waybar --refresh; continue ;;
+        [1-7]) ;;
+        *) continue ;;
     esac
+    echo "  Waiting for any running check to finish…"
+    flock -w 300 9 || { echo "Updater busy. Please retry."; sleep 2; continue; }
+    trap finish_action EXIT
+    trap 'exit 130' INT TERM HUP
+    updates_signal
+    reboot_pending=0
+    rc=0
+    case "$choice" in
+        1) run_action flatpak || rc=$? ;;
+        2) run_action containers || rc=$? ;;
+        3) refresh_langpkg; run_action langpkg || rc=$? ;;
+        4) refresh_userlocal; run_action userlocal || rc=$? ;;
+        5) run_action os && reboot_pending=1 || rc=$? ;;
+        6) do_everything ;;
+        7) refresh_langpkg; refresh_userlocal; show_list ;;
+    esac
+    trap - EXIT INT TERM HUP
+    finish_action
+    if (( reboot_pending )); then ask_reboot; fi
+    if [[ "$choice" != 7 ]]; then
+        if (( rc != 0 && rc != 2 )); then echo "  ✗ Update failed. See history (h)."; fi
+        read -rp "  Press Enter to return to menu…" _ || break
+    fi
 done

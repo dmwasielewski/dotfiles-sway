@@ -180,8 +180,8 @@ OS_ERROR_FILE="$CACHE_DIR/os-check.error"
 os_check_error() { sed -n '1p' "$OS_ERROR_FILE" 2>/dev/null; }
 
 os_refresh_cache() {
-    local out try
-    for try in 1 2 3; do
+    local out
+    for _ in 1 2 3; do
         out="$(os_check_raw)"
         if [[ "$(os_parse_state "$out")" != "unknown" ]]; then
             mkdir -p "$CACHE_DIR"
@@ -273,10 +273,11 @@ os_parse_sec() {                       # $1 = severity, $2 = raw check text
 }
 # Total security advisories (all severities summed) = the "Important" bucket.
 os_parse_sec_total() {                 # $1 = raw check text
-    local i m l u
+    local i m l u critical
+    critical="$(os_parse_sec critical "$1")"
     i="$(os_parse_sec important "$1")"; m="$(os_parse_sec moderate "$1")"
     l="$(os_parse_sec low "$1")";       u="$(os_parse_sec unknown "$1")"
-    echo $(( i + m + l + u ))
+    echo $(( i + m + l + u + critical ))
 }
 os_current_version() {
     rpm-ostree status --json 2>/dev/null \
@@ -516,7 +517,7 @@ userlocal_latest_tag() {               # $1=repo
     cache_f="$USERLOCAL_TAG_CACHE/$(printf '%s' "$repo" | tr '/' '_')"
     if [[ -f "$cache_f" ]]; then
         age=$(( $(date +%s) - $(stat -c %Y "$cache_f" 2>/dev/null || echo 0) ))
-        [[ "$age" -lt 10800 ]] && { cat "$cache_f"; return; }
+        [[ "$age" -lt 10800 && "${UPDATES_FORCE:-0}" != 1 ]] && { cat "$cache_f"; return; }
     fi
     # Capture before parsing — piping curl into grep -m1 trips SIGPIPE under pipefail.
     # -f is deliberately NOT used: it hides the status code, and a 403 from the
@@ -524,7 +525,8 @@ userlocal_latest_tag() {               # $1=repo
     # 60 requests an hour, and "you are rate limited" is indistinguishable from
     # "no newer release" once the body is thrown away.
     local status
-    status="$(curl -sSL -o "$cache_f.body" -w '%{http_code}' \
+    mkdir -p "$USERLOCAL_TAG_CACHE"
+    status="$(curl --connect-timeout 6 --max-time 20 -sSL -o "$cache_f.body" -w '%{http_code}' \
         "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null || echo 000)"
     json="$(cat "$cache_f.body" 2>/dev/null)"; rm -f "$cache_f.body"
     tag="$(printf '%s' "$json" | grep -m1 '"tag_name"' | sed -E 's/.*"([^"]+)".*/\1/')"
@@ -541,7 +543,7 @@ userlocal_latest_tag() {               # $1=repo
         _ul_set_error "GitHub API returned HTTP $status — versions unknown"
     fi
     # A cached tag is a real answer; only a total blank is "could not check".
-    if [[ -s "$cache_f" ]]; then cat "$cache_f"; return 0; fi
+    if [[ -s "$cache_f" ]]; then cat "$cache_f"; fi
     return 1
 }
 
@@ -569,7 +571,7 @@ userlocal_probe_version() {            # $1 = probe command line
     cache_f="$USERLOCAL_TAG_CACHE/probe_$(printf '%s' "$probe" | tr -c 'A-Za-z0-9' '_')"
     if [[ -f "$cache_f" ]]; then
         age=$(( $(date +%s) - $(stat -c %Y "$cache_f" 2>/dev/null || echo 0) ))
-        [[ "$age" -lt 10800 ]] && { cat "$cache_f"; return; }
+        [[ "$age" -lt 10800 && "${UPDATES_FORCE:-0}" != 1 ]] && { cat "$cache_f"; return; }
     fi
     # shellcheck disable=SC2086
     set -- $probe                      # deliberate word splitting: probe is a command line
@@ -648,4 +650,19 @@ userlocal_updater_path() {             # $1=manifest path
     resolved="$(readlink -f "$root/$rel")" || return 1
     [[ "$resolved" == "$root/"* && -f "$resolved" ]] || return 1
     printf '%s\n' "$resolved"
+}
+
+# A single lock covers the full check and all interactive mutations. The
+# narrower rpm-ostree lock still protects callers outside this pair of scripts.
+UPDATES_LOCK="$CACHE_DIR/updates-operation.lock"
+# shellcheck disable=SC2034 # consumed by the menu or Waybar
+UPDATES_SNAPSHOT="$CACHE_DIR/waybar-updates.json"
+# shellcheck disable=SC2034 # consumed by the menu or Waybar
+UPDATES_SUCCESS="$CACHE_DIR/updates-last-success"
+# shellcheck disable=SC2034 # consumed by the menu or Waybar
+UPDATES_STATE="${XDG_STATE_HOME:-$HOME/.local/state}"
+updates_signal() { pkill -RTMIN+8 -u "$(id -u)" -x waybar 2>/dev/null || true; }
+updates_busy() { ! flock -n "$UPDATES_LOCK" true; }
+updates_packages() {
+    rpm-ostree status --json 2>/dev/null | python3 "$SCRIPT_DIR/updates-os-details.py"
 }

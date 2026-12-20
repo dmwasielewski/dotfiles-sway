@@ -1,9 +1,9 @@
 #!/bin/bash
-# Waybar update indicator — icon-only, 3 severity classes, multiline tooltip.
+# Waybar update indicator — icon-only, five states, multiline tooltip.
 # All detection lives in lib-updates.sh (shared with the update menu).
 #
 # Two modes:
-#   (default)   what Waybar runs every few seconds — ALWAYS instant: it just
+#   (default)   what Waybar runs every minute — ALWAYS instant: it just
 #               prints the cached JSON and, if the cache is stale/missing, kicks
 #               off a detached background refresh. Never blocks Waybar on the
 #               slow (~10s) rpm-ostree check.
@@ -15,7 +15,8 @@ SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib-updates.sh
 source "$SCRIPT_DIR/lib-updates.sh"
 
-CACHE_FILE="$CACHE_DIR/waybar-updates.json"
+CACHE_FILE="$UPDATES_SNAPSHOT"
+DISPLAY_HELPER="$SCRIPT_DIR/updates-display.py"
 LASTREAD_FILE="${XDG_RUNTIME_DIR:-/tmp}/waybar-updates.lastread"
 # When a check could not answer, retry sooner than the ordinary 3h cache life.
 # A failed check used to freeze its "could not check" for the full three hours —
@@ -28,17 +29,11 @@ RETRY_BACKOFF=(60 300 900 1800)
 RENDER_LOG="${XDG_STATE_HOME:-$HOME/.local/state}/waybar-updates-stalls.log"
 CACHE_MAX_AGE=10800    # background-refresh the cache when older than 3 hours
 
-json_escape() { sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g' | awk '{printf "%s\\n", $0}' | sed '$ s/\\n$//'; }
-emit() {
-    printf '{"text":"%s","class":"%s","tooltip":"%s"}\n' \
-        "$(printf '%s' "$1" | json_escape)" \
-        "$(printf '%s' "$2" | json_escape)" \
-        "$(printf '%s' "$3" | json_escape)"
-}
+emit() { printf '%s' "$3" | python3 "$DISPLAY_HELPER" encode "$1" "$2"; }
 
 # ── Heavy worker: compute everything and write the cache atomically ────────
 compute_and_cache() {
-    local total=0 os_is_staged=0 sec_high=0 unknown=0
+    local total=0 os_is_staged=0 sec_high=0 unknown=0 failed=0
     local lines=()
 
     # Flatpak (first — most frequently updated).
@@ -93,6 +88,8 @@ compute_and_cache() {
             lines+=("  $c ($mgr) $lname: $lcur → $lnew")
         done <<< "$lp_rows"
         total=$(( total + lp ))
+    elif [[ "$lp_rc" -eq 0 ]]; then
+        lines+=("Language packages: up to date")
     fi
 
     # User-local apps (GitHub-release tools without a package/self updater, e.g. yazi)
@@ -111,6 +108,8 @@ compute_and_cache() {
             lines+=("  $uname: $ucur → $unew")
         done <<< "$ul_rows"
         total=$(( total + ul ))
+    elif [[ "$ul_rc" -eq 0 ]]; then
+        lines+=("User-local apps: up to date")
     fi
 
     # Fedora OS (last-known-good cache; stale fallback when repo offline)
@@ -123,7 +122,9 @@ compute_and_cache() {
     local os_err; os_err="$(os_check_error)"
     [[ "$os_fresh" == "stale" ]] && stale_note=" (as of $(os_cache_date) — the check is failing)"
 
-    if [[ "$(os_staged)" -eq 1 ]]; then
+    local package_rows staged
+    staged="$(os_staged)"
+    if [[ "$staged" == 1 ]]; then
         os_is_staged=1; lines+=("OS: staged update — reboot to apply"); total=$(( total + 1 ))
     elif [[ "$os_fresh" == "none" ]]; then
         # Never checked and no last-known-good to fall back on. This used to add
@@ -137,7 +138,14 @@ compute_and_cache() {
         nv="$(os_parse_version "$os_raw")"; pc="$(os_parse_pkgcount "$os_raw")"
         sec_high="$(os_parse_sec_total "$os_raw")"
         reg=$(( ${pc:-0} - sec_high )); [[ "$reg" -lt 0 ]] && reg=0
-        lines+=("OS: ${pc:-?} packages → ${nv:-new version}$stale_note")
+        local noun=packages
+        [[ "$pc" == 1 ]] && noun=package
+        lines+=("OS: ${pc:-?} $noun${nv:+ → $nv}$stale_note")
+        package_rows="$(updates_packages)"
+        if [[ -n "$package_rows" ]]; then
+            while IFS= read -r row; do lines+=("  $row"); done < <(head -8 <<< "$package_rows")
+            [[ "$(wc -l <<< "$package_rows")" -gt 8 ]] && lines+=("  … see menu → 7 for all packages")
+        fi
         lines+=("  Security: $sec_high")
         lines+=("  Regular:  $reg")
         # A stale figure is only as good as the reason it is stale — print it, so
@@ -149,6 +157,7 @@ compute_and_cache() {
         # line they render identically and the badge looks stuck for no reason.
         if [[ "$(os_failed)" -eq 1 ]]; then
             if [[ "$(os_fail_target)" == "$(os_check_target "$os_raw")" ]]; then
+                failed=1
                 lines+=("  last attempt FAILED $(os_fail_date) — this will not install as is:")
                 lines+=("    $(os_fail_reason)")
             else
@@ -158,32 +167,42 @@ compute_and_cache() {
                 os_fail_clear
             fi
         fi
-        total=$(( total + 1 ))
+        total=$(( total + ${pc:-1} ))
+        [[ "$pc" == 0 ]] && total=$((total + 1))
     else
         lines+=("OS: up to date (booted $(os_last_label))$stale_note")
         # Self-healing: reaching "current" means whatever failed is behind us
         # (fixed upstream, or the package is gone). A marker that outlived its
         # cause would be the same lie in the opposite direction.
-        os_fail_clear
+        [[ "$os_fresh" == fresh ]] && os_fail_clear
     fi
 
-    # Severity class — the colour encodes the action required of the user:
-    #   uptodate (grey)    nothing to do
-    #   warning  (amber)   updates available (apps / containers / OS) — run the updater
-    #   critical (red)     a deployment is staged — reboot required / pending
-    # OS pending packages and security count toward the badge (amber) but never
-    # turn it red; only an actually staged update (awaiting reboot) is red.
-    # A source that could not be checked counts as "needs your attention" (amber),
-    # never as "nothing to do" (grey). Grey must mean "I checked, and it is clean".
-    local klass prev_klass
+    local klass prev_klass label="⬆" now last reason marker
+    now="$(date '+%Y-%m-%d %H:%M')"
+    [[ "$os_fresh" == fresh ]] || unknown=$((unknown + 1))
+    for marker in "$UPDATES_STATE"/updates-failed-*; do
+        [[ -s "$marker" ]] || continue
+        read -r reason < "$marker"
+        lines+=("Last update failed: $reason — middle-click for history")
+        failed=1
+    done
+    if [[ "$unknown" -eq 0 ]]; then
+        printf '%s\n' "$now" > "$UPDATES_SUCCESS"
+    else
+        lines+=("Last attempt: $now • incomplete, retry scheduled")
+    fi
+    last="$(cat "$UPDATES_SUCCESS" 2>/dev/null || echo never)"
+    lines+=("Last successful check: $last")
+    lines+=("Left: menu   •   Right: refresh   •   Middle: history")
     prev_klass="$(sed -n 's/.*"class":"\([^"]*\)".*/\1/p' "$CACHE_FILE" 2>/dev/null)"
-    if   [[ "$total" -eq 0 && "$unknown" -eq 0 ]]; then klass="uptodate"
-    elif [[ "$os_is_staged" -eq 1 ]];              then klass="critical"
-    else                                                klass="warning"; fi
-
+    if [[ "$os_is_staged" -eq 1 ]]; then klass=critical
+    elif (( unknown || failed )); then klass=error
+    elif (( total )); then klass=warning
+    else klass=uptodate; fi
+    if (( total && !os_is_staged )); then label="⬆ $total"; fi
     local tooltip result
-    tooltip="$(printf '%s\n' "${lines[@]}")"
-    result="$(emit "⬆" "$klass" "$tooltip")"
+    tooltip="$(printf '%s\n' "System updates  •  $now" "${lines[@]}")"
+    result="$(emit "$label" "$klass" "$tooltip")" || return 1
 
     # Schedule the next attempt whenever this round did not get a straight answer.
     # Two distinct cases, and missing either one leaves a stale badge for 3h:
@@ -208,34 +227,15 @@ compute_and_cache() {
 
     # Write atomically so Waybar never reads a half-written file.
     mkdir -p "$CACHE_DIR"
-    printf '%s\n' "$result" > "$CACHE_FILE.tmp" && mv -f "$CACHE_FILE.tmp" "$CACHE_FILE"
+    printf '%s\n' "$result" > "$CACHE_FILE.tmp" && mv -f "$CACHE_FILE.tmp" "$CACHE_FILE" || return 1
     printf '%s\n' "$result"
 
-    # Push: the module declares "signal": 8, so SIGRTMIN+8 makes Waybar re-run
-    # its exec at once and pick up the cache we just wrote. This is what keeps the
-    # icon responsive without a fast poll interval — every recompute (menu action,
-    # post-reboot, periodic) announces itself the moment fresh data is ready.
-    # -x: exact process-name match. Without it the pattern "waybar" also matches
-    # this very script ("updates-waybar.sh"), which would signal/kill ourselves
-    # and any concurrent instance. Only the real Waybar binary is named "waybar".
-    pkill -RTMIN+8 -x waybar 2>/dev/null || true
-
-    # A signal that changes nothing on screen is the failure this whole module
-    # keeps circling back to: the state is right, the user sees something else.
-    # Only checked when the CLASS changes, because that is the only case where a
-    # missed refresh is visible — and it is rare enough that recovery can be
-    # blunt.
-    [[ "$klass" == "$prev_klass" ]] && return 0
-    ensure_waybar_repainted "$klass" "$prev_klass"
+    # Release before signalling or Waybar will still see a busy lock.
+    flock -u 9
+    updates_signal
+    [[ "$klass" == "$prev_klass" ]] || ensure_waybar_repainted "$klass" "$prev_klass"
 }
 
-# Did Waybar actually re-run our exec after the signal? The exec stamps
-# LASTREAD_FILE every time it runs, so a stamp newer than the signal proves the
-# repaint happened. If it did not, restart the bar: sway spawns Waybar through
-# `swaybar_command` and does NOT respawn it when it dies (verified 2026-09-06),
-# so `swaymsg reload` is the way back — and it is what fixed the live case.
-# Whatever the underlying Waybar fault is, it is not ours to fix; going on
-# showing the user a stale colour is.
 ensure_waybar_repainted() {
     local klass="$1" prev="$2" signalled stamp
     signalled="$(date +%s)"
@@ -248,6 +248,14 @@ ensure_waybar_repainted() {
     [[ "$stamp" =~ ^[0-9]+$ ]] || stamp=0
     [[ "$stamp" -ge "$signalled" ]] && return 0   # it repainted — nothing to do
 
+    # The minute heartbeat can still recover a missed signal. Avoid reloading
+    # a healthy Sway session just because one redraw arrived late.
+    if [[ -z "${WAYBAR_REPAINT_GRACE:-}" ]]; then
+        sleep 62
+        stamp="$(cat "$LASTREAD_FILE" 2>/dev/null || echo 0)"
+        [[ "$stamp" =~ ^[0-9]+$ && "$stamp" -ge "$signalled" ]] && return 0
+        pgrep -x waybar >/dev/null 2>&1 || return 0
+    fi
     mkdir -p "$(dirname "$RENDER_LOG")"
     printf '[%s] waybar did not re-run the updates exec after a %s→%s change (last read %s) — reloading sway bars\n' \
         "$(date '+%Y-%m-%d %H:%M:%S')" "${prev:-none}" "$klass" \
@@ -262,10 +270,20 @@ spawn_refresh() {
 }
 
 # ── Mode dispatch ─────────────────────────────────────────────────────────
-if [[ "${1:-}" == "--compute" ]]; then
-    compute_and_cache >/dev/null
-    exit 0
-fi
+mkdir -p "$CACHE_DIR"
+case "${1:-}" in
+    --refresh) export UPDATES_FORCE=1; spawn_refresh; exit 0 ;;
+    --compute)
+        exec 9>"$UPDATES_LOCK" || exit 1
+        flock -n 9 || exit 0
+        updates_signal
+        if ! compute_and_cache >/dev/null; then
+            flock -u 9
+            updates_signal
+            exit 1
+        fi
+        exit 0 ;;
+esac
 
 # Default (Waybar) mode — always instant: print the cached JSON, then decide
 # whether to kick off a background recompute. The recompute (not the poll) is what
@@ -282,8 +300,12 @@ SESSION_MARKER="${XDG_RUNTIME_DIR:-/tmp}/waybar-updates.session"
 printf '%s' "$(date +%s)" > "$LASTREAD_FILE" 2>/dev/null
 need_refresh=0
 
-if [[ -f "$CACHE_FILE" ]]; then
-    cat "$CACHE_FILE"
+if updates_busy; then
+    python3 "$DISPLAY_HELPER" busy "$CACHE_FILE"
+    exit 0
+fi
+
+if [[ -s "$CACHE_FILE" ]] && python3 "$DISPLAY_HELPER" cached "$CACHE_FILE"; then
     age=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0) ))
     [[ "$age" -ge "$CACHE_MAX_AGE" ]] && need_refresh=1   # periodic discovery of new updates
     # A pending retry from a check that could not answer.
@@ -292,7 +314,7 @@ if [[ -f "$CACHE_FILE" ]]; then
         [[ "$retry_at" =~ ^[0-9]+$ ]] && [[ "$(date +%s)" -ge "$retry_at" ]] && need_refresh=1
     fi
 else
-    emit "⬆" "uptodate" "Checking for updates…"           # no cache yet
+    emit "⟳" "busy" "Checking for updates…"           # no cache yet
     need_refresh=1
 fi
 

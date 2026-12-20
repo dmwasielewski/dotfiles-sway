@@ -12,10 +12,10 @@ export XDG_CONFIG_HOME="$test_root/config" XDG_DATA_HOME="$test_root/data"
 export XDG_STATE_HOME="$test_root/state" XDG_RUNTIME_DIR="$test_root/runtime"
 # Each test's own stubs take precedence. These guards catch omitted stubs so
 # no test can fall through to real container engines, updates or service calls.
-for command in podman toolbox distrobox flatpak rpm-ostree systemctl setsid pgrep pkill swaymsg; do
+for command in podman toolbox distrobox flatpak rpm-ostree systemctl setsid pkill swaymsg; do
     printf '#!/bin/bash\nexit 0\n' > "$test_root/bin/$command"
 done
-for command in curl sudo; do
+for command in curl sudo pgrep notify-send; do
     printf '#!/bin/bash\nexit 1\n' > "$test_root/bin/$command"
 done
 chmod +x "$test_root/bin"/*

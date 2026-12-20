@@ -21,6 +21,7 @@ echo "Install dir: $INSTALL_DIR"
 
 if [[ -x "$BIN_LINK" ]]; then
     echo "==> Whispering Open already installed at $BIN_LINK — skipping download."
+    bash "$DOTFILES/scripts/setup-whispering-autostart.sh"
     step_done "WHISPERING_OPEN_INSTALLED"
     print_state_summary
     exit 0
@@ -174,7 +175,8 @@ run_install() {
     echo "==> Downloading $asset_url"
     curl -fL "$asset_url" -o "$asset_path"
 
-    install_asset "$asset_path" "$workdir"
+    install_asset "$asset_path" "$workdir" || return 1
+    bash "$DOTFILES/scripts/setup-whispering-autostart.sh"
 }
 
 run_step "WHISPERING_OPEN_INSTALLED" "Installing Whispering Open from GitHub release" run_install

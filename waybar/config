@@ -263,7 +263,10 @@
         "interval": 60,
         "tooltip": true,
         "signal": 8,
-        "on-click": "$HOME/.local/bin/updates-do"
+        "on-click": "$HOME/.local/bin/updates-do",
+        "on-click-right": "$HOME/.local/bin/updates-waybar --refresh",
+        "on-click-middle": "$HOME/.local/bin/updates-do --history",
+        "exec-on-event": false
     },
     "custom/power": {
         "format": "⏻ ",

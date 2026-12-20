@@ -5,4 +5,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+if [[ "${1:-}" == "--history" ]]; then
+    exec foot --title "system-updates-history" -- bash "$SCRIPT_DIR/updates-menu.sh" --history
+fi
 exec foot --title "system-updates" -- bash "$SCRIPT_DIR/updates-menu.sh"

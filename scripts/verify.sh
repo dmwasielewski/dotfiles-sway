@@ -178,6 +178,20 @@ check_symlink "nordvpn-whitelist-domain"   "$HOME/.local/bin/nordvpn-whitelist-d
 check_symlink "updates-waybar"             "$HOME/.local/bin/updates-waybar"
 check_symlink "updates-do"                 "$HOME/.local/bin/updates-do"
 check_symlink "updates-menu"               "$HOME/.local/bin/updates-menu"
+for helper in updates-display.py updates-os-details.py; do
+    if [[ -x "$DOTFILES/scripts/$helper" ]]; then pass "$helper available"
+    else fail "$helper missing" "Restore the updater scripts from Git"; fi
+done
+for cmd in flock less zstd; do
+    if host sh -c "command -v $cmd" >/dev/null; then pass "Updater dependency $cmd"
+    else fail "Updater dependency $cmd missing" "Run packages.sh and boot the new deployment"; fi
+done
+if grep -q 'updates-waybar --refresh' "$DOTFILES/waybar/config" &&
+   grep -q 'updates-do --history' "$DOTFILES/waybar/config"; then
+    pass "Waybar refresh and history actions"
+else
+    fail "Waybar updater bindings missing" "Restore waybar/config from Git"
+fi
 # The update menu pipes this into dnf containers after a signature failure
 # (vendor signing-key rotation). Missing = that recovery silently never runs.
 if [[ -x "$DOTFILES/scripts/container-key-refresh.sh" ]]; then
@@ -310,6 +324,9 @@ section "1b. Whispering Open"
 
 if [[ -x "$HOME/.local/bin/whispering-open" ]]; then
     pass "Whispering Open launcher binary"
+    if grep -q 'current-binary' "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/Whispering Open.desktop" 2>/dev/null; then
+        warn "Whispering Open uses legacy autostart — run scripts/setup-whispering-autostart.sh"
+    fi
 else
     warn "Whispering Open not installed yet — run: bash ~/dotfiles-sway/scripts/setup-whispering-open.sh"
 fi
