@@ -672,7 +672,7 @@ Run `bash tests/updates/run.sh` to test with isolated services and caches.
 Whispering Open setup repairs its legacy XDG autostart command on existing
 installations and installs a direct launcher entry on new installations.
 It preserves disabled entries and custom launchers. The old broken entry
-is saved with a `.before-dotfiles` suffix. The launcher supplies the WebKit
+is saved as `~/.config/dotfiles/Whispering Open.desktop.before-dotfiles`, outside the autostart folder (systemd also started a backup left inside it). The launcher supplies the WebKit
 environment. The desktop entry never evaluates shell substitutions.
 
 The unattended P1 phase checks for the [Fedora composefs remount issue](https://gitlab.com/fedora/ostree/sig/-/work_items/72)

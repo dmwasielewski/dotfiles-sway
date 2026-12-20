@@ -9,7 +9,15 @@ file="$XDG_CONFIG_HOME/autostart/Whispering Open.desktop"
 printf '%s\n' '[Desktop Entry]' 'Name=Whispering Open' 'Type=Application' 'Exec=sh -c current-binary' > "$file"
 scripts/setup-whispering-autostart.sh
 grep -Fqx "Exec=\"$HOME/.local/bin/whispering-open\"" "$file"
-grep -Fq current-binary "$file.before-dotfiles"
+backup="$XDG_CONFIG_HOME/dotfiles/Whispering Open.desktop.before-dotfiles"
+grep -Fq current-binary "$backup"
+# systemd starts whatever lies in the autostart folder, backups included.
+[[ "$(ls -A "$XDG_CONFIG_HOME/autostart")" == "Whispering Open.desktop" ]]
+# A backup left there by the first version of the repair is moved out.
+mv "$backup" "$file.before-dotfiles"
+scripts/setup-whispering-autostart.sh
+[[ ! -e "$file.before-dotfiles" ]]
+grep -Fq current-binary "$backup"
 scripts/setup-whispering-autostart.sh
 printf 'Hidden=true\n' >> "$file"
 scripts/setup-whispering-autostart.sh

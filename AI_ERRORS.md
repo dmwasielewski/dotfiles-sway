@@ -1823,3 +1823,11 @@ Lesson: before documenting a behaviour as fact, find the line that does it.
   subsequent GitHub tags untouched. Protect the discovery loop with FD 3 and
   disconnect probe stdin. A fixture that drains stdin used to see one of
   three manifests. It must see all three even on an empty cache.
+
+## A backup inside autostart is started too (2026-12-20)
+
+The Whispering Open repair saved the old entry as
+`~/.config/autostart/Whispering Open.desktop.before-dotfiles`. After the reboot
+systemd-xdg-autostart-generator had made a unit from that file as well, and it
+failed. Never leave backups in an autostart directory. Check
+`systemctl --user --failed` after a reboot, not only before it.

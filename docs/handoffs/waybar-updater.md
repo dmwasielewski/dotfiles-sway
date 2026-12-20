@@ -96,3 +96,17 @@ was available locally. GitHub advertised only main and feat/waybar-updater.
   collisions. Include Claude's local tip if both sets of notes are wanted.
 - No merge into main was performed. The post-reboot verification above
   remains open. Recheck the tips if either branch changes.
+
+## 2026-12-20 · Claude · post-reboot verification and merge to main
+
+- Reboot checks passed: `rootflags=subvol=root,compress=zstd:1`, `/sysroot`
+  mounted with it, `systemd-remount-fs.service` active, no staged deployment,
+  indicator grey. `scripts/verify.sh`: 233 passed, 0 failed, 1 warning.
+- One new failure: the autostart backup from the Whispering Open repair was
+  started by systemd as its own unit. Fixed in
+  `scripts/setup-whispering-autostart.sh`, which also moves an existing backup.
+- Merged both branches into `main`. The full fresh-install path is still not
+  exercised on new hardware.
+- Still uncommitted in the shared checkout, left as they were: display menu
+  (`scripts/display-menu.sh*`, sway, waybar, style), a README line about
+  Firefox, `applications/chatgpt.desktop`.
