@@ -324,7 +324,10 @@ section "1b. Whispering Open"
 
 if [[ -x "$HOME/.local/bin/whispering-open" ]]; then
     pass "Whispering Open launcher binary"
-    if grep -q 'current-binary' "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/Whispering Open.desktop" 2>/dev/null; then
+    whisper_entry="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/Whispering Open.desktop"
+    if [[ -f "$whisper_entry.before-dotfiles" ]]; then
+        fail "Whispering Open backup can start a second service" "bash $DOTFILES/scripts/setup-whispering-autostart.sh && systemctl --user daemon-reload"
+    elif grep -q 'current-binary' "$whisper_entry" 2>/dev/null && ! grep -Eiq '^Hidden=true' "$whisper_entry"; then
         warn "Whispering Open uses legacy autostart — run scripts/setup-whispering-autostart.sh"
     fi
 else
@@ -359,10 +362,10 @@ fi
 TB_ID="$(host flatpak list --app --columns=application 2>/dev/null | grep -iE '^org\.mozilla\.thunderbird' | grep -vi esr | head -n1 || true)"
 [[ -z "$TB_ID" ]] && TB_ID="$(host flatpak list --app --columns=application 2>/dev/null | grep -iE '^org\.mozilla\.thunderbird' | head -n1 || true)"
 
-if [[ -n "$TB_ID" ]] && host flatpak override --user --show "$TB_ID" 2>/dev/null | grep -q "LC_TIME"; then
+if [[ -n "$TB_ID" ]] && host flatpak override --user --show "$TB_ID" 2>/dev/null | grep -Fxq "LC_TIME=en_GB.UTF-8"; then
     pass "Thunderbird flatpak override LC_TIME  ($TB_ID)"
 else
-    warn "Thunderbird flatpak override LC_TIME not set"
+    warn "Thunderbird flatpak override LC_TIME=en_GB.UTF-8 missing for ${TB_ID:-the installed variant}"
 fi
 
 if [[ -f "$HOME/.config/environment.d/locale.conf" ]] && grep -q "LC_TIME=en_GB.UTF-8" "$HOME/.config/environment.d/locale.conf" 2>/dev/null; then

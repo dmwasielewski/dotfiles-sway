@@ -9,7 +9,7 @@ launcher="$HOME/.local/bin/whispering-open"
 backup="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/Whispering Open.desktop.before-dotfiles"
 if [[ -f "$file.before-dotfiles" ]]; then
     mkdir -p "$(dirname "$backup")"
-    mv -n "$file.before-dotfiles" "$backup"
+    mv -T --backup=numbered -- "$file.before-dotfiles" "$backup"
 fi
 [[ -x "$launcher" ]] || { echo "Whispering Open launcher missing" >&2; exit 1; }
 mkdir -p "$(dirname "$file")"
@@ -18,10 +18,12 @@ if [[ -e "$file" || -L "$file" ]]; then
     grep -Eiq '^Hidden=true' "$file" && exit 0
     grep -Fq 'current-binary' "$file" || exit 0
     mkdir -p "$(dirname "$backup")"
-    cp -a --update=none "$file" "$backup"
+    cp -aT --backup=numbered -- "$file" "$backup"
 fi
-tmp="$(mktemp "$file.XXXXXX")"
-trap 'rm -f "$tmp"' EXIT
+# A generator run during validation must only see the published entry.
+stage="$(mktemp -d "${XDG_CONFIG_HOME:-$HOME/.config}/.whispering.XXXXXX")"
+tmp="$stage/Whispering Open.desktop"
+trap 'rm -f "$tmp"; rmdir "$stage"' EXIT
 if [[ -f "$file" ]]; then
     sed "s|^Exec=.*|Exec=\"$launcher\"|" "$file" > "$tmp"
 else
@@ -29,9 +31,6 @@ else
         "Exec=\"$launcher\"" 'Terminal=false' 'StartupNotify=false' > "$tmp"
 fi
 if command -v desktop-file-validate >/dev/null; then
-    # Validate under a desktop filename before publishing the entry.
-    mv "$tmp" "$tmp.desktop"
-    tmp="$tmp.desktop"
     desktop-file-validate "$tmp"
 fi
 chmod 644 "$tmp"

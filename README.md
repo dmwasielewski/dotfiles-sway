@@ -671,9 +671,22 @@ Run `bash tests/updates/run.sh` to test with isolated services and caches.
 
 Whispering Open setup repairs its legacy XDG autostart command on existing
 installations and installs a direct launcher entry on new installations.
-It preserves disabled entries and custom launchers. The old broken entry
-is saved as `~/.config/dotfiles/Whispering Open.desktop.before-dotfiles`, outside the autostart folder (systemd also started a backup left inside it). The launcher supplies the WebKit
-environment. The desktop entry never evaluates shell substitutions.
+It preserves disabled entries and custom launchers. The launcher supplies
+the WebKit environment. The desktop entry never evaluates shell substitutions.
+
+The backup lives at `~/.config/dotfiles/Whispering Open.desktop.before-dotfiles`.
+Setup also moves older backups out of `autostart/`, where systemd can treat
+them as additional applications. Existing backups get numbered suffixes.
+To repair an existing installation without downloading the app again, run
+
+```bash
+bash scripts/setup-whispering-autostart.sh
+systemctl --user daemon-reload
+systemctl --user --failed
+```
+
+With autostart enabled, the next login should start one Whispering Open
+service. The repair leaves the running application alone.
 
 The unattended P1 phase checks for the [Fedora composefs remount issue](https://gitlab.com/fedora/ostree/sig/-/work_items/72)
 before package layering. The repair only applies to the matching overlay
@@ -685,7 +698,8 @@ to inspect a candidate. After booting, check `/proc/cmdline`, `findmnt /sysroot`
 and `systemctl is-active systemd-remount-fs.service`. To undo after boot,
 run `sudo scripts/repair-composefs.py --undo` and reboot. Undo refuses a
 changed fstab or a pending deployment. Run `bash tests/setup/test-desktop-repairs.sh`
-for the fixture checks.
+for the fixture checks. See the [post-reboot checks](docs/handoffs/waybar-updater.md#post-reboot-result)
+for the expected result on Fedora Sway Atomic 44.
 
 ### User-local manifest identity (2026-10-16)
 
@@ -844,7 +858,7 @@ pair <MAC_ADDRESS>
 
 - `pavucontrol` is already included in Fedora Atomic base — no separate install needed
 - Thunderbird is installed from Flathub as `org.mozilla.thunderbird_esr` (the plain `org.mozilla.Thunderbird` ID is end-of-life and rebased to the ESR build; Flathub ships only ESR). Autostart discovers the installed variant at runtime via `scripts/launch-thunderbird.sh`
-- 24-hour time format: `LC_TIME=en_GB.UTF-8` via `~/.config/environment.d/locale.conf`, imported into Sway session and overridden for Thunderbird Flatpak
+- 24-hour time format: `LC_TIME=en_GB.UTF-8` via `~/.config/environment.d/locale.conf`, imported into the Sway session. Setup applies the same setting to the installed Thunderbird Flatpak identified by `scripts/thunderbird-id.sh`. After a change of app ID, the old override stays with the old ID. The new setting takes effect at the next Thunderbird launch.
 - Thunderbird custom CSS lives in `thunderbird/userChrome.css` and `thunderbird/userContent.css`; `scripts/setup-thunderbird.sh` creates one-time `_old` backups in the active profile before applying repo-managed files
 - Thunderbird message list (`#threadTree`, Thread Pane) uses a Tokyo Night-inspired style: `Noto Sans` at `1rem`, `#1a1b26` background, `#c0caf5` text, cyan unread indicator/subject (`#7dcfff`), and `font-weight: 400` for read mail vs `600` for unread mail. Folder list (`#folderTree`, Folder Pane) uses the same base font and size.
 - Thunderbird message reader dark mode keeps the built-in Light/Dark toggle, but overrides the dark message background to match the Thread Pane (`#1a1b26`). This needs both `userContent.css` (`--color-gray-90`) and `userChrome.css` (`#messagepanebox`, `#singleMessage`, `#messagepane`).

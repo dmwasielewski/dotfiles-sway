@@ -18,10 +18,37 @@ mv "$backup" "$file.before-dotfiles"
 scripts/setup-whispering-autostart.sh
 [[ ! -e "$file.before-dotfiles" ]]
 grep -Fq current-binary "$backup"
+# A previous backup must not block migration or be overwritten.
+printf '%s\n' '[Desktop Entry]' 'Name=Older' 'Type=Application' 'Exec=/bin/false' > "$file.before-dotfiles"
+cp "$file.before-dotfiles" "$tmp/legacy"
 scripts/setup-whispering-autostart.sh
+[[ ! -e "$file.before-dotfiles" ]]
+cmp "$tmp/legacy" "$backup"
+grep -Fq current-binary "$backup.~1~"
+scripts/setup-whispering-autostart.sh
+[[ ! -e "$backup.~2~" ]]
+
+# Exercise the real XDG generator when available, isolated from system entries.
+generator=/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator
+if [[ -x "$generator" ]]; then
+    mkdir -p "$tmp"/{empty,normal,early,late}
+    XDG_CONFIG_DIRS="$tmp/empty" "$generator" "$tmp/normal" "$tmp/early" "$tmp/late"
+    units=("$tmp"/late/*Whispering*.service)
+    [[ ${#units[@]} == 1 ]]
+    grep -Fxq "SourcePath=$file" "${units[0]}"
+    grep -Fq "$HOME/.local/bin/whispering-open" "${units[0]}"
+    echo "Whispering Open generated exactly one autostart service"
+fi
 printf 'Hidden=true\n' >> "$file"
 scripts/setup-whispering-autostart.sh
 grep -q Hidden=true "$file"
+# Fresh install and repeat runs must leave a custom launcher intact.
+mv "$file" "$tmp/disabled"
+scripts/setup-whispering-autostart.sh
+grep -Fqx "Exec=\"$HOME/.local/bin/whispering-open\"" "$file"
+sed -i 's|^Exec=.*|Exec=/bin/true|' "$file"
+scripts/setup-whispering-autostart.sh
+grep -Fxq 'Exec=/bin/true' "$file"
 python3 -B - <<'PY'
 import runpy
 m=runpy.run_path('scripts/repair-composefs.py')

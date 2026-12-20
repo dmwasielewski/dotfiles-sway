@@ -1,14 +1,42 @@
 # Waybar updater handoff
 
-## 2026-12-20 · Codex · feat/waybar-updater
+## Post-reboot result
+
+2026-12-20 · Codex · `codex/post-reboot-checks` based on `main` at `94e5a2a`
+
+Claude merged `08eaf78` and `72d8eab` in `982d144` and fixed the original
+duplicate autostart in `94e5a2a`. Both lines of work are in the default
+installation branch. See [Claude's notes](../agent-notes/claude.md) for the
+original probes. Earlier entries below describe the state at each handoff.
+
+- Fedora Sway Atomic `44.20261220.0` booted with
+  `rootflags=subvol=root,compress=zstd:1`. The Btrfs backing mount at
+  `/sysroot` has compression enabled. The remount service is active and
+  `scripts/repair-composefs.py --check` skips the repaired layout.
+- Both systemd managers reported `running` with no failed units. One
+  Whispering Open autostart unit points to the direct launcher. The setup
+  script now preserves both backups even when their names collide. Verification
+  flags an old backup still present in the autostart folder.
+- No deployment was staged. A forced refresh showed a grey arrow beside the
+  clock. The local RPM Fusion release package remains listed as held. The
+  ChatGPT update was already installed.
+- The Thunderbird time override belonged to the old app ID. Applied the same
+  setting to the installed ESR variant. The full verification profile passed
+  234 checks with no failures, pending items or warnings.
+- Local regression suites passed for updates (136 checks), orchestration
+  (40 checks) and setup (8 scripts including the real XDG generator).
+  These checks cover the existing laptop and isolated installation fixtures.
+  A complete installation on a blank disk was not run.
+
+## 2026-12-20 · Codex · initial feature branch handoff
 
 The [feature branch](https://github.com/dmwasielewski/dotfiles-sway/tree/feat/waybar-updater)
-is running on the laptop. The last code change is `3212aea`. At this check,
+was running on the laptop. The last code change then was `3212aea`. At this check,
 GitHub listed `main` at `dd683cc` and `feat/waybar-updater`. The local
 `fix/updates-false-os-and-chatgpt-probe` ref in the laptop checkout still
 pointed to `dd683cc`. Claude's edits from the shared working directory are
 preserved in `58b7f83` and already integrated. Check for later commits before
-reapplying those fixes. The default installation branch has not been merged.
+reapplying those fixes. The default installation branch was still unchanged at that point.
 
 ### Who changed what
 
@@ -26,9 +54,9 @@ Read the latest note without changing your checkout. Compare your own branch
 against the shared history before editing overlapping files.
 
 ```bash
-git fetch origin feat/waybar-updater
-git show origin/feat/waybar-updater:docs/handoffs/waybar-updater.md
-git log --left-right --cherry-pick --oneline HEAD...origin/feat/waybar-updater
+git fetch origin main
+git show origin/main:docs/handoffs/waybar-updater.md
+git log --left-right --cherry-pick --oneline HEAD...origin/main
 git status --short --branch
 ```
 
@@ -53,7 +81,7 @@ notes](../../README.md#updates-indicator) and [incident log](../../AI_ERRORS.md)
 - The Whispering Open autostart service and `systemd-remount-fs.service` were
   active. Both failed-unit lists were empty. The ChatGPT probe detected a
   newer build. The application itself was left running at its installed version.
-- **Pending reboot verification.** Only the legacy root entry changed in
+- **Before the verified reboot.** Only the legacy root entry changed in
   `/etc/fstab`. The backup is `/etc/fstab.before-dotfiles-composefs`. The new
   kernel arguments were staged on the same Fedora version as the booted one.
   A red arrow is expected until reboot. After the next normal restart, check
@@ -94,8 +122,8 @@ was available locally. GitHub advertised only main and feat/waybar-updater.
 - Uncommitted laptop edits applied cleanly in a patch check. They remain
   outside both branches. The two untracked display scripts have no path
   collisions. Include Claude's local tip if both sets of notes are wanted.
-- No merge into main was performed. The post-reboot verification above
-  remains open. Recheck the tips if either branch changes.
+- The isolated review left main unchanged. The later merge and reboot
+  results are recorded at the top of this file.
 
 ## 2026-12-20 · Claude · post-reboot verification and merge to main
 

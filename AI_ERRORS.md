@@ -1831,3 +1831,9 @@ The Whispering Open repair saved the old entry as
 systemd-xdg-autostart-generator had made a unit from that file as well, and it
 failed. Never leave backups in an autostart directory. Check
 `systemctl --user --failed` after a reboot, not only before it.
+
+A migration using `mv -n` silently left the duplicate in place when the
+destination already existed. Reproduced with two different backups. Use
+numbered backups outside the scanned directory and stage the validated entry
+outside it too. The desktop repair test runs the XDG generator when available
+and checks the generated unit count, source file and launcher.

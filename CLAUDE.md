@@ -1,6 +1,6 @@
 # CLAUDE.md — AI Instructions for dotfiles-sway
 
-For concurrent Waybar updater work, read and update the [Codex and Claude handoff](docs/handoffs/waybar-updater.md). From another branch, use `git fetch origin feat/waybar-updater` followed by `git show origin/feat/waybar-updater:docs/handoffs/waybar-updater.md`.
+For concurrent Waybar updater work, read and update the [Codex and Claude handoff](docs/handoffs/waybar-updater.md). From another branch, use `git fetch origin main` followed by `git show origin/main:docs/handoffs/waybar-updater.md`.
 
 This file is for AI assistants (Claude, Gemini, Copilot, etc.). Read it fully before making any suggestions or changes.
 
@@ -535,7 +535,7 @@ with Monday-first weeks; left click toggles time and the weekday/date display.
 - `custom/claude`: calls `~/.npm-global/bin/ccstatusline waybar` every 5s — shows Claude Code state (idle/working/waiting/error) with colour coding
 - `custom/nordvpn`: calls `~/.local/bin/nordvpn-waybar` every 15s — shows `VPN`; left click toggles connect/disconnect; right click opens rofi domain whitelist prompt (`nordvpn-whitelist-domain.sh`)
 - `custom/updates` reads the current snapshot every minute and on signal 8. Grey means clean, amber shows the action count, red requests a staged reboot, purple reports errors and blue means busy. Left-click opens the cached menu, right-click forces a check and middle-click shows history. The menu and the badge share `scripts/lib-updates.sh` and `scripts/updates-display.py`. Use `updates-os-details.py` for cached RPM names and held-package matching. Keep the menu and operation locks separate. Read the README section on the updates indicator for counting, priority and retries.
-  - **Desktop repairs** — `setup-whispering-autostart.sh` points directly to the wrapper. Never put shell substitution in an autostart entry. P1 runs `repair-composefs.py` for the specific Fedora remount failure before layering. Preserve all filesystem guards, the backup and the reboot boundary. Test with `bash tests/setup/test-desktop-repairs.sh`.
+  - **Desktop repairs** — `setup-whispering-autostart.sh` points directly to the wrapper. Keep temporary files and backups outside `autostart/`. Never put shell substitution in an autostart entry. P1 runs `repair-composefs.py` for the specific Fedora remount failure before layering. Preserve all filesystem guards, the backup and the reboot boundary. Test with `bash tests/setup/test-desktop-repairs.sh`.
   - **Last-known-good OS cache:** `rpm-ostree upgrade --check` is slow and can fail when the third-party NordVPN rpm repo is unreachable. `os_refresh_cache` retries 3×, persists the last SUCCESSFUL result to `~/.cache/os-check.cache` (+`.ts` timestamp), and when the check fails falls back to that cached result labelled "(as of DATE — the check is failing)" instead of falsely reporting "up to date" — the same pattern apt/dnf use for cached metadata. It also keeps the check's own error text in `~/.cache/os-check.error` and prints it under the OS section: on 2026-09-02 the fallback label said "repo offline" when the truth was that `rpm-ostree uninstall chatgpt` had taken the GPG key with it and left `/etc/yum.repos.d/chatgpt.repo` pointing at it, so every check died on "Failed to download gpg key for repo 'openai-chatgpt'" and the badge served a cached result for an update already installed. Guessing the cause is the same mistake as guessing the result. `verify.sh` now fails on that leftover repo file.
   - **Held local packages (2026-12-20):** `upgrade` never updates a `LocalPackages` rpm, but `--check` keeps counting it. `os_held_only` (lib-updates.sh) hides it only when the cached diff or fallback preview shows nothing but such packages; the list is kept in `~/.cache/os-held` and shown as `Held (local package)` by badge and menu. Never widen this to other pending items. A failing `version_probe` reports its own stderr line — do not replace that with a silent stale value.
   - **Staged-update (reboot pending) detection — `staged_from_json`:** `os_staged()` reads the local `rpm-ostree status --json` `staged` boolean (`staged and not booted`), NOT the human-readable status. The old code grepped `rpm-ostree status` for the literal `(staged)`, which current rpm-ostree (F44) does not print, so a genuinely staged update was never caught and showed amber instead of red "reboot to apply". Because this reads on-disk state, it is correct even while a repo is unreachable (it does not depend on the upgrade *check*). Unit-tested in `tests/updates/` (JSON fixtures, no rpm-ostree needed); the same `staged and not booted` rule is also used by `setup-nordvpn.sh`.
@@ -1178,8 +1178,9 @@ Language packs: EN-GB, EN-US, PL (installed as Flatpak distro addons).
 ### 24-hour time format
 
 Thunderbird is a Flatpak and does not inherit the system `LC_TIME` locale automatically.
-`setup.sh` applies `flatpak override --user --env=LC_TIME=en_GB.UTF-8 org.mozilla.Thunderbird`
-to force 24-hour time display. Additionally, `~/.config/environment.d/locale.conf` sets
+`setup.sh` uses `scripts/thunderbird-id.sh` to apply `LC_TIME=en_GB.UTF-8` to
+the installed variant. Check the exact value with `flatpak override --user --show "$(scripts/thunderbird-id.sh)"`
+when switching to ESR. The old app ID keeps its own overrides. Additionally, `~/.config/environment.d/locale.conf` sets
 `LC_TIME=en_GB.UTF-8` globally, and `sway/config` imports it into the systemd user
 environment with `exec_always systemctl --user import-environment LC_TIME`.
 
