@@ -178,4 +178,16 @@ rm -f "$b"/u*/.config/dotfiles/battery-charge-limit
 out="$(BATTERY_LIMIT_TOOL="$b/tool" BATTERY_PASSWD_CMD="cat $b/passwd" bash "$BOOT")"
 assert_eq "$(cat "$b/called")" "/nonexistent apply" "no saved file -> tool default"
 
+echo "== boot: logs the firmware limit seen before applying =="
+mkdir -p "$b/sysroot/class/power_supply/BAT0"
+printf 'Battery\n' > "$b/sysroot/class/power_supply/BAT0/type"
+printf '100\n' > "$b/sysroot/class/power_supply/BAT0/charge_control_end_threshold"
+printf '88\n' > "$b/sysroot/class/power_supply/BAT0/capacity"
+printf '80\n' > "$b/u1/.config/dotfiles/battery-charge-limit"
+out="$(BATTERY_SYSFS_ROOT="$b/sysroot" BATTERY_LIMIT_TOOL="$b/tool" BATTERY_PASSWD_CMD="cat $b/passwd" bash "$BOOT")"
+assert_contains "$out" "limit before apply: 100" "reports the value the firmware left"
+assert_contains "$out" "capacity 88" "reports the charge level"
+out="$(BATTERY_SYSFS_ROOT="$b/none" BATTERY_LIMIT_TOOL="$b/tool" BATTERY_PASSWD_CMD="cat $b/passwd" bash "$BOOT")"
+assert_contains "$out" "limit before apply: unknown" "no battery attribute -> unknown, no failure"
+
 assert_summary

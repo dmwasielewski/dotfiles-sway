@@ -21,6 +21,17 @@ set -uo pipefail
 TOOL="${BATTERY_LIMIT_TOOL:-/usr/local/libexec/dotfiles-battery-charge-limit}"
 REL=".config/dotfiles/battery-charge-limit"
 
+# Record what the firmware left in place before we touch it. 100 here proves the
+# firmware reset the limit at power-on; the saved value would mean it persisted.
+before="unknown" cap="unknown"
+for d in "${BATTERY_SYSFS_ROOT:-/sys}"/class/power_supply/*; do
+    [[ -r $d/charge_control_end_threshold && $(<"$d/type") == Battery ]] || continue
+    before="$(<"$d/charge_control_end_threshold")"
+    cap="$(<"$d/capacity")"
+    break
+done
+echo "battery charge limit: limit before apply: $before, capacity $cap"
+
 newest="" newest_mtime=0
 while IFS=: read -r _ _ uid _ _ home _; do
     (( uid >= 1000 && uid < 65534 )) || continue
