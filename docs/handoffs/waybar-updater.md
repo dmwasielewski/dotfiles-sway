@@ -1,0 +1,77 @@
+# Waybar updater handoff
+
+## 2026-12-20 · Codex · feat/waybar-updater
+
+The [feature branch](https://github.com/dmwasielewski/dotfiles-sway/tree/feat/waybar-updater)
+is running on the laptop. The last code change is `3212aea`. At this check,
+GitHub listed `main` at `dd683cc` and `feat/waybar-updater`. The local
+`fix/updates-false-os-and-chatgpt-probe` ref in the laptop checkout still
+pointed to `dd683cc`. Claude's edits from the shared working directory are
+preserved in `58b7f83` and already integrated. Check for later commits before
+reapplying those fixes. The default installation branch has not been merged.
+
+### Who changed what
+
+| Commit | Work |
+| --- | --- |
+| [58b7f83](https://github.com/dmwasielewski/dotfiles-sway/commit/58b7f83) | Claude's edits, isolated and committed by Codex. ChatGPT gzip/zstd metadata, held local RPMs, probe diagnostics and regression tests. |
+| [28768dd](https://github.com/dmwasielewski/dotfiles-sway/commit/28768dd) | Codex. Five indicator states, counter, cached menu, mouse actions, history, locks, Whispering autostart, composefs repair and installer wiring. |
+| [9a8418b](https://github.com/dmwasielewski/dotfiles-sway/commit/9a8418b) | Codex merged both implementations. The menu reads the same snapshot as the bar and shows held packages. |
+| [d5220e0](https://github.com/dmwasielewski/dotfiles-sway/commit/d5220e0) | Codex. Prefer the structured RPM diff, protect tracked desktop entries, fix terminal redraw, isolate installer tests and update documentation. |
+| [3212aea](https://github.com/dmwasielewski/dotfiles-sway/commit/3212aea) | Codex. Keep stdin-consuming probes from skipping later manifests. Confirmed that Stirling PDF and Yazi refresh after Onedriver. |
+
+### Working together
+
+Read the latest note without changing your checkout. Compare your own branch
+against the shared history before editing overlapping files.
+
+```bash
+git fetch origin feat/waybar-updater
+git show origin/feat/waybar-updater:docs/handoffs/waybar-updater.md
+git log --left-right --cherry-pick --oneline HEAD...origin/feat/waybar-updater
+git status --short --branch
+```
+
+The laptop uses live symlinks into its dotfiles checkout. Switching that
+checkout changes the running scripts. At handoff it also contained unrelated
+local edits to the display menu, Waybar, Sway, the ChatGPT desktop entry and
+the Firefox note in README. Preserve those edits. The pre-activation stash
+includes already integrated code, so review individual paths before restoring.
+
+The main overlap is in `scripts/lib-updates.sh`, `scripts/updates-waybar.sh`,
+`scripts/updates-menu.sh` and `scripts/setup-chatgpt.sh`. Keep the operation
+lock and the menu lock separate. A failed query must remain visible even if
+the last successful result was clean. See the [controls and installation
+notes](../../README.md#updates-indicator) and [incident log](../../AI_ERRORS.md).
+
+### Verification and remaining work
+
+- `bash tests/updates/run.sh` passed 136 checks across 19 scripts.
+- `bash tests/orchestrate/run.sh` passed 40 checks across 8 scripts.
+- `bash tests/setup/test-desktop-repairs.sh` passed. Terminal redraw, keyboard
+  exit, history and the blue and red Waybar states were also checked.
+- The Whispering Open autostart service and `systemd-remount-fs.service` were
+  active. Both failed-unit lists were empty. The ChatGPT probe detected a
+  newer build. The application itself was left running at its installed version.
+- **Pending reboot verification.** Only the legacy root entry changed in
+  `/etc/fstab`. The backup is `/etc/fstab.before-dotfiles-composefs`. The new
+  kernel arguments were staged on the same Fedora version as the booted one.
+  A red arrow is expected until reboot. After the next normal restart, check
+  the booted arguments, the backing mount, the service and the refreshed icon.
+  The full fresh-install path has not been exercised on a new machine.
+
+```bash
+tr ' ' '\n' </proc/cmdline | grep '^rootflags='
+findmnt -no FSTYPE,OPTIONS /sysroot
+systemctl is-active systemd-remount-fs.service
+rpm-ostree status
+```
+
+Expect `rootflags=subvol=root,compress=zstd:1` and an active service. Check for
+a newer staged deployment before interpreting a remaining red icon.
+
+### Next update
+
+Add a dated entry with the author, branch, commit IDs, overlapping files,
+tests run and anything still pending. Keep machine identifiers and raw logs
+out of the public notes.

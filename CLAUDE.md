@@ -1,5 +1,7 @@
 # CLAUDE.md — AI Instructions for dotfiles-sway
 
+For concurrent Waybar updater work, read and update the [Codex and Claude handoff](docs/handoffs/waybar-updater.md). From another branch, use `git fetch origin feat/waybar-updater` followed by `git show origin/feat/waybar-updater:docs/handoffs/waybar-updater.md`.
+
 This file is for AI assistants (Claude, Gemini, Copilot, etc.). Read it fully before making any suggestions or changes.
 
 **ALSO READ `AI_ERRORS.md`** — it records known mistakes, tool limitations, and verified workarounds. Do not repeat errors already documented there.
