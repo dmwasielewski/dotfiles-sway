@@ -553,9 +553,8 @@ userlocal_manifests() {                # paths of manifest files, one per tool
 _ul_field() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2-; }   # $1=manifest $2=key
 
 # Latest release tag for a repo, cached as last-known-good with a 3h TTL so the
-# menu/indicator don't hammer the GitHub API on every redraw. Echoes the tag, or
-# the cached value when GitHub is unreachable, or "" if never seen — so we never
-# falsely claim "up to date" while offline.
+# menu/indicator do not hammer the GitHub API on every redraw. A failed
+# refresh must be visible even if an expired value is still on disk.
 userlocal_latest_tag() {               # $1=repo
     local repo="$1" cache_f json tag age
     cache_f="$USERLOCAL_TAG_CACHE/$(printf '%s' "$repo" | tr '/' '_')"
@@ -627,7 +626,7 @@ userlocal_probe_version() {            # $1 = probe command line
     [[ "$(readlink -f "$script")" == "$(readlink -f "$root")"/* ]] || return 0
     shift
     local err; mkdir -p "$CACHE_DIR"; err="$CACHE_DIR/userlocal-probe.stderr"
-    out="$(timeout 30 "$script" "$@" 2>"$err" | head -1)" || out=""
+    out="$(timeout 30 "$script" "$@" </dev/null 2>"$err" | head -1)" || out=""
     if [[ -z "$out" ]]; then
         [[ -s "$err" ]] && _ul_set_error "${script##*/}: $(tail -1 "$err")"
         rm -f "$err"; return 0
@@ -652,7 +651,8 @@ userlocal_error()  { cat "$USERLOCAL_ERROR_FILE" 2>/dev/null; }
 userlocal_update_rows() {
     local m name repo probe inst latest rc=0
     rm -f "$USERLOCAL_ERROR_FILE"
-    while IFS= read -r m; do
+    # Some container clients drain stdin even for a non-interactive query.
+    while IFS= read -r m <&3; do
         [[ -z "$m" ]] && continue
         name="$(_ul_field "$m" name)"; repo="$(_ul_field "$m" repo)"
         probe="$(_ul_field "$m" version_probe)"
@@ -668,7 +668,7 @@ userlocal_update_rows() {
             continue
         fi
         _ul_newer "$inst" "$latest" && printf '%s\t%s\t%s\n' "${name:-$repo}" "$inst" "${latest#v}"
-    done < <(userlocal_manifests)
+    done 3< <(userlocal_manifests)
     return "$rc"
 }
 

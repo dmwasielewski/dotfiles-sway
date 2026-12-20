@@ -1819,3 +1819,7 @@ Lesson: before documenting a behaviour as fact, find the line that does it.
 - The orchestrator fixtures set STATE_FILE before sourcing lib-install, which
   then reset it from HOME. Give each test a private HOME so it cannot overwrite
   the laptop's resumable installer state.
+- A forced scan updated the Onedriver probe timestamp but left the two
+  subsequent GitHub tags untouched. Protect the discovery loop with FD 3 and
+  disconnect probe stdin. A fixture that drains stdin used to see one of
+  three manifests. It must see all three even on an empty cache.
