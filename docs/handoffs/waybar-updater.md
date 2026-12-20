@@ -75,3 +75,24 @@ a newer staged deployment before interpreting a remaining red icon.
 Add a dated entry with the author, branch, commit IDs, overlapping files,
 tests run and anything still pending. Keep machine identifiers and raw logs
 out of the public notes.
+
+## 2026-12-20 · Codex · pre-merge review
+
+Reviewed local Claude tip `72d8eab`, Codex tip `e130b96` and GitHub main
+`dd683cc`. This supersedes the earlier branch inventory. Claude's branch
+was available locally. GitHub advertised only main and feat/waybar-updater.
+
+- Both tips include the fixes in `58b7f83` and share code through `3212aea`.
+  Claude added two documentation commits, `9cc6501` and `72d8eab`, in
+  `docs/agent-notes/claude.md`. Read them in the laptop repository with
+  `git show 72d8eab:docs/agent-notes/claude.md`. The later entry confirms
+  the updater tests ran and identifies the staged composefs change.
+- In an isolated clone, combining the branches over main in either order
+  produced the same tree. There were no conflicts or code changes relative
+  to `3212aea`. All 136 updater checks, 40 orchestrator checks, desktop repair
+  fixtures, Bash syntax checks and ShellCheck at error level passed.
+- Uncommitted laptop edits applied cleanly in a patch check. They remain
+  outside both branches. The two untracked display scripts have no path
+  collisions. Include Claude's local tip if both sets of notes are wanted.
+- No merge into main was performed. The post-reboot verification above
+  remains open. Recheck the tips if either branch changes.
