@@ -52,3 +52,14 @@ ChatGPT's later commits.
   scripts/display-menu.sh*.
 - `stash@{0}` ("Backup before activating feat/waybar-updater") is a backup that
   includes my fixes and local display settings. Leave it unless Damian says.
+
+## 2026-12-20, later — check of ChatGPT's commits
+
+ChatGPT's handoff: `docs/handoffs/waybar-updater.md` on `feat/waybar-updater`.
+
+- `bash tests/updates/run.sh` on 3212aea, in a separate worktree: all passed
+  (19 test scripts, including my three). This replaces "never ran" above.
+  I did not run the orchestrate or setup tests.
+- The staged OS deployment has the booted Fedora version and layered packages.
+  The pending kernel arguments add `compress=zstd:1` to `rootflags`, which
+  matches ChatGPT's composefs repair. Reboot checks are listed in its handoff.
