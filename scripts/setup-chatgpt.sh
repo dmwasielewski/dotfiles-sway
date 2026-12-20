@@ -52,9 +52,14 @@ PAYLOAD_LAUNCHER="usr/lib/$PKG/codex-launcher"
 _primary_xml() {
     local href
     href="$(curl -fsSL "$REPO_BASEURL/repodata/repomd.xml" \
-            | sed -n 's:.*<location href="\(repodata/[^"]*primary\.xml\.gz\)".*:\1:p' | head -1)"
+            | sed -n 's:.*<location href="\(repodata/[^"]*primary\.xml\.[a-z]*\)".*:\1:p' | head -1)"
     [[ -n "$href" ]] || return 1
-    curl -fsSL "$REPO_BASEURL/$href" | gunzip
+    # The compression is upstream's choice (gzip until 2026-12, zstd since).
+    case "$href" in
+        *.gz)  curl -fsSL "$REPO_BASEURL/$href" | gunzip ;;
+        *.zst) curl -fsSL "$REPO_BASEURL/$href" | zstd -dc ;;
+        *)     echo "unsupported metadata compression: $href" >&2; return 1 ;;
+    esac
 }
 
 upstream_version() {                   # $1 = primary.xml text

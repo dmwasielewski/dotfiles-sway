@@ -1794,3 +1794,12 @@ Lesson: before documenting a behaviour as fact, find the line that does it.
   for the installing user until P3, with removal proven. Narrowing it to a command
   list again requires re-measuring every P1/P2 sudo call against the real drop-in
   in a container — a list nobody re-measures is how phase 2 broke unseen.
+
+## Phantom OS update and dead ChatGPT version check (2026-12-20)
+
+- `rpm-ostree upgrade --check` said `Diff: 1 upgraded` right after an upgrade that
+  found nothing: `rpmfusion-free-release` is a *local* package, so `upgrade` never
+  moves it. `upgrade --preview` names the package; `--check` does not.
+- "version probe for chatgpt could not answer" looked like a network fault for
+  days. The real cause: the RPM repo switched `primary.xml.gz` to `.zst`.
+  `2>/dev/null` on the probe hid it. Read the probe's own output first.

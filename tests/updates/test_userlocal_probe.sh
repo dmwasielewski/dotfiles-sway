@@ -63,7 +63,7 @@ rows2="$(run_rows)"
 # a false all-clear — and must not crash the badge either.
 sed -i 's/^installed_version=.*/installed_version=1.0.0-1/' "$manifests/demo"
 rm -rf "$cache/userlocal-tags"
-printf '#!/bin/bash\nexit 1\n' > "$repo/scripts/probe.sh"
+printf '#!/bin/bash\necho "metadata went missing" >&2\nexit 1\n' > "$repo/scripts/probe.sh"
 rows3="$(run_rows)"; rc=$?
 # rc 1 is the point: a lookup that could not answer must SAY so. It used to
 # `continue` silently, which made a rate-limited GitHub reply indistinguishable
@@ -92,6 +92,7 @@ PATH="$stub:$PATH" XDG_CACHE_HOME="$badge_cache" XDG_DATA_HOME="$tmp/share" DOTF
     bash "$DIR/scripts/updates-waybar.sh" --compute >/dev/null 2>&1
 badge="$(cat "$badge_cache/waybar-updates.json" 2>/dev/null)"
 assert_contains "$badge" "User-local apps: could not check" "the tooltip states plainly that the check failed"
+assert_contains "$badge" "metadata went missing" "the tooltip carries the probe's own reason"
 klass="$(printf '%s' "$badge" | sed -n 's/.*"class":"\([^"]*\)".*/\1/p')"
 [[ "$klass" != "uptodate" ]] \
     && { ASSERT_PASS=$((ASSERT_PASS+1)); echo "  ok: badge is not 'uptodate' when a version lookup failed"; } \

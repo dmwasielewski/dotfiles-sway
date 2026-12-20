@@ -509,6 +509,7 @@ show_list() {
             fi
         elif [[ "$(os_parse_state "$os_raw")" == current ]]; then
             echo "  No automatic upgrade at $(os_cache_date)."
+            os_held | sed 's/^/  Held (local package): /'
         else
             echo "  Could not check."
         fi
