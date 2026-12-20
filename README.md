@@ -89,6 +89,9 @@ anyone logging in.
 | **P2** | `dotfiles-phase2.service` → `orchestrate.sh resume` | after the reboot, with nobody logged in: hardware check, Stirling runtime, Tailscale, KVM (+ VM shutdown policy), NordVPN (tolerated if its repo is down), AdGuard/NordVPN–Tailscale helpers, home network, the three containers (`damianf`, `damianu`, `security`), OneDrive, **applies the vault manifest**, then `verify.sh --profile post-reboot` |
 | **P3** | same service | removes the sudoers drop-in and proves it is gone, wipes the secret staging copy, records `INSTALL_COMPLETE`, disables the service |
 
+Firefox comes with Fedora Sway Atomic and is the default browser. The automated
+installer does not install Vivaldi.
+
 **Secrets.** `install/manifest.toml` *inside the vault* says where each secret
 goes: `env` (an `export` line in `~/.bashrc.d/ai-keys.bash`), `file` (e.g. the
 Gemini key to `~/.config/voice-type/gemini-api-key`, mode 0600) or `command`
@@ -839,6 +842,15 @@ set. Updates are skipped until the query succeeds; no package list is guessed.
 Both fonts are installed automatically by `setup.sh`.
 
 ---
+
+### Displays menu
+
+The monitor icon next to the power button runs `scripts/display-menu.sh`. With an
+HDMI display connected it offers **Mirror laptop** (uses `wl-mirror`, layered by
+`packages.sh`) or **Project workspace…**, which moves one workspace to the
+projector. A watcher started by Sway mirrors the screen when HDMI is plugged in
+and restores the laptop panel when it is removed. `Mod+Shift+P` returns to the
+laptop panel only. The output names `eDP-1` and `HDMI-A-1` are set in the script.
 
 ## Keyboard layout
 

@@ -44,6 +44,7 @@ output * bg #000000 solid_color
 #   output HDMI-A-1 resolution 1920x1080 position 1920,0
 #
 # You can get the names of your outputs by running: swaymsg -t get_outputs
+exec_always bash ~/dotfiles-sway/scripts/display-menu.sh watch
 
 ### Idle configuration
 #
@@ -143,6 +144,9 @@ input "type:touchpad" {
     # Fully close the focused app (terminates the process, not just the window)
     # so Chromium/Electron apps don't linger in the background. SIGTERM = graceful.
     bindsym $mod+Shift+q exec ~/.local/bin/close-focused-app
+
+    # Restore the laptop panel if the projector has no picture.
+    bindsym --no-repeat $mod+Shift+p exec bash ~/dotfiles-sway/scripts/display-menu.sh laptop-only
 
     # Start your launcher
     bindsym $mod+d exec $menu

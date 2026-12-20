@@ -28,6 +28,7 @@
         "custom/updates",
         "clock",
         "group/apps",
+        "custom/display",
         "custom/power"
     ],
     "group/apps": {
@@ -267,6 +268,11 @@
         "on-click-right": "$HOME/.local/bin/updates-waybar --refresh",
         "on-click-middle": "$HOME/.local/bin/updates-do --history",
         "exec-on-event": false
+    },
+    "custom/display": {
+        "format": "󰍹",
+        "tooltip-format": "Displays",
+        "on-click": "swaymsg -q exec 'bash \"$HOME/dotfiles-sway/scripts/display-menu.sh\"'"
     },
     "custom/power": {
         "format": "⏻ ",

@@ -395,6 +395,18 @@ button:hover {
     background-color: transparent;
 }
 
+/* ── Displays ──────────────────────────────────────────── */
+#custom-display {
+    background-color: #1e2230;
+    color: #8a9bb5;
+    padding: 0 10px;
+}
+
+#custom-display:hover {
+    background-color: #2a2f3d;
+    color: #c0c8d8;
+}
+
 /* ── Power ─────────────────────────────────────────────── */
 #custom-power {
     background-color: #1e2230;

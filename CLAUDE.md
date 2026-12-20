@@ -253,6 +253,7 @@ Managed by `packages.sh`. Install with `rpm-ostree install`, requires reboot.
 | `npm` | Neovim Node package tooling |
 | `make` | Neovim build/tooling dependency |
 | `ffmpegthumbnailer` | yazi video-thumbnail previews |
+| `wl-mirror` | HDMI mirroring for the Waybar Displays menu (`scripts/display-menu.sh`) |
 | `webkit2gtk4.1` | WebKitGTK runtime for Whispering Open (Tauri) |
 
 AMD GPU: mesa-va-drivers is already in Fedora Atomic base — no extra package needed.
