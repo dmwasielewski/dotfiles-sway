@@ -1803,3 +1803,19 @@ Lesson: before documenting a behaviour as fact, find the line that does it.
 - "version probe for chatgpt could not answer" looked like a network fault for
   days. The real cause: the RPM repo switched `primary.xml.gz` to `.zst`.
   `2>/dev/null` on the probe hid it. Read the probe's own output first.
+
+## Waybar snapshot, desktop launch and remount recovery (2026-12-20)
+
+- The old terminal summary discarded the return code of a failed local app
+  probe. Display one snapshot and keep the failure through item 4 and item 6.
+  Stale OS data also needs a visible warning even when the last result was clean.
+- The original watchdog test stub claimed a Waybar process always existed.
+  Only the dedicated repaint test should simulate a running bar.
+- Systemd's XDG generator escaped the dollar in the Whispering Open shell
+  command. Point Exec directly at the wrapper and validate the generated unit.
+- A composefs root cannot accept Btrfs remount options. Verify the backing
+  subvolume and exact journal error first. Preserve unrelated fstab entries,
+  confirm the staged kernel arguments and check the booted settings separately.
+- The orchestrator fixtures set STATE_FILE before sourcing lib-install, which
+  then reset it from HOME. Give each test a private HOME so it cannot overwrite
+  the laptop's resumable installer state.

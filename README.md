@@ -619,36 +619,73 @@ amber until 80 %, then neutral. See `docs/hardware.md` for the measurements.
 
 ### Updates indicator
 
-The `custom/updates` module (`⬆` icon) tracks pending updates across five sources, with all detection logic shared in `scripts/lib-updates.sh`:
+The arrow next to the clock opens **System Updates** in foot. Left-click to
+see the saved result immediately while a background check runs. Right-click
+to check now, including release tags and version probes. Middle-click opens
+the update log at the newest entry. In the menu use **1–5** for a source,
+**6** for everything, **7** for details, **r** to refresh, **h** for history
+and **q** to close. In history type `?FAIL` to search backwards or `q` to leave.
+Opening the menu or refreshing never installs packages.
 
-- **Flatpak** apps
-- **Containers** (auto-discovered distrobox + toolbox; flagged stale past a threshold)
-- **Language packages** (`npm -g` / `pip --user` inside discovered containers)
-- **Fedora OS** (`rpm-ostree`; uses a last-known-good cache so it still reports when the repo is offline). A **staged** update (downloaded, pending the next reboot) is detected from the local `rpm-ostree status --json` `staged` field (`staged_from_json` in `lib-updates.sh`) — this reads ground truth on disk, needs **no network**, and so is reported correctly even when the upgrade *check* cannot reach a repo. (The previous detector grepped the human-readable status for the literal `(staged)`, which current rpm-ostree no longer prints, so a real pending-reboot update went unreported and showed amber instead of red.)
-- **User-local apps** — GitHub-release tools that are in no distro repo and have no self-updater (e.g. `yazi`). Each such tool self-registers a key=value manifest under `~/.local/share/dotfiles-updates/` when its setup script installs it; the detector discovers manifests dynamically (no tool names hardcoded), compares the installed version against the latest GitHub tag (`sort -V`, with a 3 h last-known-good tag cache for offline), and updating re-runs the tool's own setup script. Tools covered elsewhere deliberately do **not** register here — Neovim comes from the package manager, and Zed self-updates.
+| Indicator | Meaning |
+| --- | --- |
+| Grey ↑ | The last complete check found no actions |
+| Amber ↑ with count | Available updates and containers due for maintenance |
+| Red ↑ | A deployment is staged. Reboot when ready |
+| Purple ↑ | A check or installation failed. Known items remain visible |
+| Blue ⟳ | Checking or applying updates |
 
-**Severity classes — the colour encodes the action required of you:**
+The count adds Flatpak references, containers due after seven days, distinct
+npm/pip updates, user-local apps and Fedora packages. A deployment with no
+package count counts as one action. The tooltip shows the time of the last
+successful check, the latest attempt, container dates and up to eight RPM
+changes. Menu item 7 lists the full RPM diff when available. Security figures
+come from rpm-ostree advisories. Regular is the remaining package count,
+clamped to zero. These are estimates when several advisories affect one RPM.
 
-- `uptodate` (grey, neutral) — nothing to do
-- `warning` (amber) — updates available (Flatpak, containers, user-local apps, **or** an OS update to download, incl. security) → run the updater, **no reboot**
-- `critical` (red) — a deployment is **staged**, awaiting reboot → reboot to apply
+A staged deployment takes precedence over errors in a completed check.
+Incomplete results retry after 1, 5, 15 and then 30 minutes. Waybar reads the
+cache every minute, refreshes on signal 8 and schedules a complete check at
+login and after three hours. A missed signal gets a full heartbeat before
+the watchdog considers reloading Sway. An operation lock serializes checks
+and installations. A separate lock prevents duplicate menus. Failures are
+recorded in `~/.local/state/dotfiles-updates.log` and shown until the affected
+source succeeds. The menu rechecks package rows before installing them.
 
-OS pending packages and security updates count toward the badge (amber) but never turn it red; only an actually staged update (waiting for a reboot) is red. The tooltip lists each source on its own line.
+A local RPM such as `rpmfusion-free-release` can appear in `upgrade --check`
+even though ordinary upgrades leave it pinned. When every changed package
+matches a locally requested RPM and the base is unchanged, the tooltip
+lists it as **Held (local package)**. Mixed or inconclusive results remain
+visible. The detector uses the cached JSON diff first and falls back to a
+locked preview on older versions. No layer is removed. ChatGPT reads gzip
+or zstd primary metadata. Failed version checks remain visible.
 
-**Event-driven, not polled — light on the host.** The default mode *only reads the cached JSON* (~13 ms) and never blocks on the slow (~10 s) `rpm-ostree` check. Correctness comes from recomputing at every state change, not from frequent polling:
+**Update everything** runs Fedora first, continues through independent
+sources after a failure and asks before rebooting. The installer links
+`updates-waybar`, `updates-do` and `updates-menu` into `~/.local/bin`. They
+load `lib-updates.sh`, `updates-display.py` and `updates-os-details.py` from
+the same repository. `packages.sh` covers zstd, less and util-linux.
+Run `bash tests/updates/run.sh` to test with isolated services and caches.
 
-- **Push:** every `--compute` run atomically rewrites `~/.cache/waybar-updates.json`, then signals Waybar (`pkill -RTMIN+8 -x waybar`; the module declares `"signal": 8`) to redraw at once.
-- **Per-session refresh:** the first default-mode run of a login session (marker in `$XDG_RUNTIME_DIR`, wiped on reboot) forces one recompute, so a staged update applied by a reboot is reflected immediately on next login.
-- **Periodic discovery:** Waybar reads the cheap JSON cache every 60 seconds as a safety net; that run recomputes only when the cache is older than `CACHE_MAX_AGE` (3 h), catching new upstream packages.
+### Fedora desktop repairs
 
-Because the push handles instant feedback, there is no fast 5 s repository polling: the minute heartbeat is cache-only and the expensive discovery runs at most every 3 h. No systemd timer is needed.
+Whispering Open setup repairs its legacy XDG autostart command on existing
+installations and installs a direct launcher entry on new installations.
+It preserves disabled entries and custom launchers. The old broken entry
+is saved with a `.before-dotfiles` suffix. The launcher supplies the WebKit
+environment. The desktop entry never evaluates shell substitutions.
 
-**Held local packages and probe errors (2026-12-20).** A package layered from a local `.rpm` file (`LocalPackages` in `rpm-ostree status`, e.g. `rpmfusion-free-release`) is never upgraded by `rpm-ostree upgrade`, although `upgrade --check` keeps counting it. When such packages are the **whole** pending diff (verified with `upgrade --preview`), the OS shows "up to date" and names them as `Held (local package)`; any new base version or other package keeps the update visible. A failing `version_probe` now shows the script's own error line in the tooltip. The ChatGPT probe and installer read the repository's `primary.xml` in either gzip or zstd (upstream switched to zstd, which silently hid new releases).
-
-**Interaction:** left-click runs `updates-do` (apply updates). "Update everything" attempts Fedora first, then continues with Flatpak, containers, language packages and user-local apps even if the OS step fails; the reboot prompt waits until all independent work is finished. If rpm-ostree reports a verification failure while its repo cache contains a zero-byte RPM, the menu runs `rpm-ostree cleanup -m` and retries exactly once. It never disables `gpgcheck` or retries a genuinely non-empty, invalidly signed package. The menu recomputes the cache via `updates-waybar --compute` after **every** option and on exit (via an `EXIT` trap — covers Cancel/Ctrl-C), and again before the reboot prompt so the icon turns red while you decide. A recompute reads ground truth, so an update that silently failed keeps the badge lit instead of falsely clearing it.
-
-All three scripts (`updates-waybar`, `updates-do`, `updates-menu`) are symlinked into `~/.local/bin` by `setup.sh`; `lib-updates.sh` is resolved next to them and needs no separate symlink.
-
+The unattended P1 phase checks for the [Fedora composefs remount issue](https://gitlab.com/fedora/ostree/sig/-/work_items/72)
+before package layering. The repair only applies to the matching overlay
+error, booted default deployment, matching filesystem UUID and stock Btrfs
+root layout. It backs up `/etc/fstab` to `/etc/fstab.before-dotfiles-composefs`,
+stages `rootflags=subvol=root,compress=zstd:1` and comments only the old `/`
+entry. It does not mask services or reboot. Run `scripts/repair-composefs.py --check`
+to inspect a candidate. After booting, check `/proc/cmdline`, `findmnt /sysroot`
+and `systemctl is-active systemd-remount-fs.service`. To undo after boot,
+run `sudo scripts/repair-composefs.py --undo` and reboot. Undo refuses a
+changed fstab or a pending deployment. Run `bash tests/setup/test-desktop-repairs.sh`
+for the fixture checks.
 
 ### User-local manifest identity (2026-10-16)
 

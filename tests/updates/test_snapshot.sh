@@ -57,4 +57,10 @@ out="$("$dir/scripts/updates-waybar.sh")"
 assert_contains "$out" '"class":"busy"' 'malformed cache starts a refresh'
 out="$(printf 'a < b & c' | python3 "$dir/scripts/updates-display.py" encode '⬆' error)"
 assert_contains "$out" 'a &lt; b &amp; c' 'markup from upstream cannot break the tooltip'
+# Verify JSON held detection independently from the preview fallback.
+status='{"deployments":[{"booted":true,"version":"44.1","requested-local-packages":["demo-1.noarch"]}],"cached-update":{"version":"44.1","ref-has-new-commit":false,"rpm-diff":{"upgraded":[[1,"demo",["1","noarch"],["2","noarch"]]]}}}'
+held() { python3 "$dir/scripts/updates-os-details.py" --held-only 1; }
+assert_eq "$(held <<< "$status")" "demo 1 -> 2" 'exact held package recognised from structured status'
+assert_eq "$(held <<< "${status/false/true}")" "" 'a new base must stay visible'
+assert_eq "$(held <<< "${status/demo-1/demo-3}")" "" 'local build must match the old package exactly'
 assert_summary

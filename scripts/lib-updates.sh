@@ -187,9 +187,20 @@ os_check_error() { sed -n '1p' "$OS_ERROR_FILE" 2>/dev/null; }
 OS_HELD_FILE="$CACHE_DIR/os-held"
 os_held() { cat "$OS_HELD_FILE" 2>/dev/null; }
 os_held_only() {                       # $1 = raw check text
-    local preview
+    local preview status rows rc
+    [[ -z "$(os_parse_version "$1")" ]] || return 0
+    [[ "$1" =~ Diff:[[:space:]]+[0-9]+[[:space:]]+upgraded[[:space:]]*$ ]] || return 0
+    status="$(rpm-ostree status --json 2>/dev/null)" || return 0
+    [[ "$status" == *requested-local-packages* ]] || return 0
+    local helpers
+    helpers="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+    rows="$(python3 "$helpers/updates-os-details.py" --held-only "$(os_parse_pkgcount "$1")" <<< "$status")" && rc=0 || rc=$?
+    if [[ "$rc" -ne 2 ]]; then
+        [[ "$rc" -eq 0 && -n "$rows" ]] && printf '%s\n' "$rows"
+        return 0
+    fi
     preview="$(flock -n "$OS_LOCK_FILE" -c 'rpm-ostree upgrade --preview 2>&1' || true)"
-    printf '%s' "$preview" | STATUS_JSON="$(rpm-ostree status --json 2>/dev/null)" python3 -I -c '
+    printf '%s' "$preview" | STATUS_JSON="$status" python3 -I -c '
 import json, os, re, sys
 text = sys.stdin.read().split("AvailableUpdate:", 1)
 dep = [d for d in json.loads(os.environ["STATUS_JSON"])["deployments"] if d.get("booted")][0]
@@ -575,8 +586,7 @@ userlocal_latest_tag() {               # $1=repo
     else
         _ul_set_error "GitHub API returned HTTP $status — versions unknown"
     fi
-    # A cached tag is a real answer; only a total blank is "could not check".
-    if [[ -s "$cache_f" ]]; then cat "$cache_f"; fi
+    # Stale tags are diagnostic only. Never build an installation list from them.
     return 1
 }
 

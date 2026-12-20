@@ -641,7 +641,8 @@ while true; do
     show_summary
     if [[ -t 0 ]]; then
         printf '  Choice: '
-        while ! read -rsn1 -t 1 choice; do
+        while true; do
+            read -rsn1 -t 1 choice && break
             [[ "$?" -gt 128 ]] || exit 0
             if [[ "$(snapshot_id)" != "$before" ]]; then
                 before="$(snapshot_id)"

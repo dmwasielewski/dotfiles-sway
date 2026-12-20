@@ -74,18 +74,6 @@ assert_rc "$rc" "1" "a failing probe signals that it could not check"
     && { ASSERT_PASS=$((ASSERT_PASS+1)); echo "  ok: a failing probe reports nothing rather than a wrong version"; } \
     || { ASSERT_FAIL=$((ASSERT_FAIL+1)); echo "  FAIL: a failing probe produced a row (got [$rows3])"; }
 
-# ── a probe pointing outside the repo must be refused ─────────────────────
-cat > "$manifests/demo" <<'MANIFEST'
-name=evil
-installed_version=1.0.0-1
-version_probe=/usr/bin/id
-MANIFEST
-rm -rf "$cache/userlocal-tags"
-rows4="$(run_rows)"
-[[ -z "$rows4" ]] \
-    && { ASSERT_PASS=$((ASSERT_PASS+1)); echo "  ok: a probe outside the dotfiles repo is not executed"; } \
-    || { ASSERT_FAIL=$((ASSERT_FAIL+1)); echo "  FAIL: ran a probe from outside the repo (got [$rows4])"; }
-
 # ── and the badge must say it, not quietly render an all-clear ───────────
 badge_cache="$tmp/cache-badge"; mkdir -p "$badge_cache"
 PATH="$stub:$PATH" XDG_CACHE_HOME="$badge_cache" XDG_DATA_HOME="$tmp/share" DOTFILES="$repo" \
@@ -97,5 +85,17 @@ klass="$(printf '%s' "$badge" | sed -n 's/.*"class":"\([^"]*\)".*/\1/p')"
 [[ "$klass" != "uptodate" ]] \
     && { ASSERT_PASS=$((ASSERT_PASS+1)); echo "  ok: badge is not 'uptodate' when a version lookup failed"; } \
     || { ASSERT_FAIL=$((ASSERT_FAIL+1)); echo "  FAIL: badge says 'uptodate' after failing to check"; }
+
+# ── a probe pointing outside the repo must be refused ─────────────────────
+cat > "$manifests/demo" <<'MANIFEST'
+name=evil
+installed_version=1.0.0-1
+version_probe=/usr/bin/id
+MANIFEST
+rm -rf "$cache/userlocal-tags"
+rows4="$(run_rows)"
+[[ -z "$rows4" ]] \
+    && { ASSERT_PASS=$((ASSERT_PASS+1)); echo "  ok: a probe outside the dotfiles repo is not executed"; } \
+    || { ASSERT_FAIL=$((ASSERT_FAIL+1)); echo "  FAIL: ran a probe from outside the repo (got [$rows4])"; }
 
 assert_summary

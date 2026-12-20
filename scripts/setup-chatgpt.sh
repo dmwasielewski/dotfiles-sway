@@ -51,13 +51,13 @@ PAYLOAD_LAUNCHER="usr/lib/$PKG/codex-launcher"
 # disagree with each other.
 _primary_xml() {
     local href
-    href="$(curl -fsSL "$REPO_BASEURL/repodata/repomd.xml" \
+    href="$(curl --connect-timeout 5 --max-time 14 -fsSL "$REPO_BASEURL/repodata/repomd.xml" \
             | sed -n 's:.*<location href="\(repodata/[^"]*primary\.xml\.[a-z]*\)".*:\1:p' | head -1)"
     [[ -n "$href" ]] || return 1
     # The compression is upstream's choice (gzip until 2026-12, zstd since).
     case "$href" in
-        *.gz)  curl -fsSL "$REPO_BASEURL/$href" | gunzip ;;
-        *.zst) curl -fsSL "$REPO_BASEURL/$href" | zstd -dc ;;
+        *.gz)  curl --connect-timeout 5 --max-time 14 -fsSL "$REPO_BASEURL/$href" | gunzip ;;
+        *.zst) curl --connect-timeout 5 --max-time 14 -fsSL "$REPO_BASEURL/$href" | zstd -dc ;;
         *)     echo "unsupported metadata compression: $href" >&2; return 1 ;;
     esac
 }
@@ -181,7 +181,9 @@ ICON_SRC="$RELEASE_DIR/usr/share/pixmaps/$PKG.png"
 if [[ -f "$PACKAGED_DESKTOP" ]]; then
     sed -e "s:^Exec=.*:Exec=$LAUNCHER %U:" \
         -e "s:^Icon=.*:Icon=$ICON_SRC:" \
-        "$PACKAGED_DESKTOP" > "$APP_DIR/$PKG.desktop"
+        "$PACKAGED_DESKTOP" > "$APP_DIR/$PKG.desktop.tmp.$$"
+    # Replace legacy links atomically without editing a tracked desktop file.
+    mv -fT "$APP_DIR/$PKG.desktop.tmp.$$" "$APP_DIR/$PKG.desktop"
     echo "==> Wrote $APP_DIR/$PKG.desktop"
 else
     echo "!! $PKG.desktop not found in the package — the app launcher entry was not written."

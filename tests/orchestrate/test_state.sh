@@ -2,7 +2,8 @@
 source "$(dirname "$0")/assert.sh"
 DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-export STATE_FILE="$tmp/state"          # lib-install honours $STATE_FILE
+export HOME="$tmp"
+export STATE_FILE="$HOME/.dotfiles-install-state"
 source "$DIR/scripts/lib-orchestrate.sh"
 
 orch_set REPO_COMMIT abc123

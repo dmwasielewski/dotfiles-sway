@@ -24,9 +24,33 @@ def changes(status):
             yield f'{name}  {label}' + ('  [local RPM]' if pinned else '')
 
 
+def held_only(status, expected):
+    """Use local data first. Request a preview only on older status formats."""
+    update = status.get('cached-update') or {}
+    diff = update.get('rpm-diff')
+    if not diff:
+        return 2
+    if update.get('ref-has-new-commit') is not False:
+        return 0
+    booted = next(d for d in status['deployments'] if d.get('booted'))
+    if update.get('version') != booted.get('version') or not booted.get('version'):
+        return 0
+    rows = diff.get('upgraded', [])
+    if not rows or len(rows) != expected or any(v for k, v in diff.items() if k != 'upgraded'):
+        return 0
+    local = set(booted.get('requested-local-packages') or [])
+    if all(f'{name}-{old[0]}.{old[1]}' in local for _, name, old, new in rows):
+        for _, name, old, new in rows:
+            print(f'{name} {old[0]} -> {new[0]}')
+    return 0
+
+
 if __name__ == '__main__':
     try:
-        for entry in changes(json.load(sys.stdin)):
+        status = json.load(sys.stdin)
+        if len(sys.argv) == 3 and sys.argv[1] == '--held-only':
+            sys.exit(held_only(status, int(sys.argv[2])))
+        for entry in changes(status):
             print(entry)
-    except (ValueError, TypeError, AttributeError):
+    except (ValueError, TypeError, AttributeError, KeyError, StopIteration, IndexError):
         sys.exit(1)

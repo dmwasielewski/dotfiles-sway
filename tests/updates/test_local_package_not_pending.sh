@@ -33,7 +33,8 @@ export PREVIEW_BODY='       Upgraded: rpmfusion-free-release 44-3 -> 44-4\n'
 b="$(badge local)"
 assert_eq "$(klass "$b")" "uptodate" "a local package alone is not a pending update"
 assert_contains "$b" "OS: up to date" "tooltip reports the OS as current"
-assert_contains "$b" "rpmfusion-free-release 44-3 -> 44-4" "tooltip still names the held package"
+plain="$(python3 -c 'import json,html,sys;print(html.unescape(json.load(sys.stdin)["tooltip"]))' <<< "$b")"
+assert_contains "$plain" "rpmfusion-free-release 44-3 -> 44-4" "tooltip still names the held package"
 
 menu="$(PATH="$stub:$PATH" XDG_CACHE_HOME="$tmp/local" XDG_DATA_HOME="$tmp/share" TERM=dumb \
     bash "$DIR/scripts/updates-menu.sh" <<< 'q' 2>&1)"
