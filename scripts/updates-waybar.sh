@@ -161,6 +161,10 @@ compute_and_cache() {
         total=$(( total + 1 ))
     else
         lines+=("OS: up to date (booted $(os_last_label))$stale_note")
+        local held
+        while IFS= read -r held; do
+            [[ -n "$held" ]] && lines+=("  Held (local package): $held")
+        done <<< "$(os_held)"
         # Self-healing: reaching "current" means whatever failed is behind us
         # (fixed upstream, or the package is gone). A marker that outlived its
         # cause would be the same lie in the opposite direction.

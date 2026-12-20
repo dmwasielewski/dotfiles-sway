@@ -134,6 +134,7 @@ show_summary() {
     else
         echo "    Available:  up to date"
         echo "    Packages:   0"
+        [[ -n "$(os_held)" ]] && os_held | sed 's/^/    Held (local package): /'
         [[ "$OS_FRESHNESS" == "stale" ]] && echo "    Checked:    $(os_cache_date)  (cached — repo offline now)"
     fi
     if [[ "$OS_PENDING" -eq 1 ]]; then

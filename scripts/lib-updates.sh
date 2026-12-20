@@ -179,12 +179,45 @@ OS_CACHE_TS_FILE="$CACHE_DIR/os-check.ts"
 OS_ERROR_FILE="$CACHE_DIR/os-check.error"
 os_check_error() { sed -n '1p' "$OS_ERROR_FILE" 2>/dev/null; }
 
+# A package installed from a local .rpm file is never upgraded by `rpm-ostree
+# upgrade`, yet `--check` keeps counting a newer repository build of it: a
+# permanent phantom "1 package" (rpmfusion-free-release, 2026-12). Prints those
+# packages only when they are the WHOLE pending diff; anything else (new base,
+# other package, no preview) prints nothing, so a real update is never hidden.
+OS_HELD_FILE="$CACHE_DIR/os-held"
+os_held() { cat "$OS_HELD_FILE" 2>/dev/null; }
+os_held_only() {                       # $1 = raw check text
+    local preview
+    preview="$(flock -n "$OS_LOCK_FILE" -c 'rpm-ostree upgrade --preview 2>&1' || true)"
+    printf '%s' "$preview" | STATUS_JSON="$(rpm-ostree status --json 2>/dev/null)" python3 -I -c '
+import json, os, re, sys
+text = sys.stdin.read().split("AvailableUpdate:", 1)
+dep = [d for d in json.loads(os.environ["STATUS_JSON"])["deployments"] if d.get("booted")][0]
+local = {n.rsplit("-", 2)[0] for n in dep.get("requested-local-packages", [])}
+lines = [l.strip() for l in text[1].splitlines() if l.strip()]
+if not lines or not lines[0].startswith("Upgraded:"):
+    sys.exit(0)
+lines[0] = lines[0][len("Upgraded:"):].strip()
+held = [re.fullmatch(r"(\S+) \S+ -> \S+", l) for l in lines]
+if len(held) == int(sys.argv[1]) and all(m and m.group(1) in local for m in held):
+    print("\n".join(lines))
+' "$(os_parse_pkgcount "$1")" 2>/dev/null
+}
+
 os_refresh_cache() {
     local out try
     for try in 1 2 3; do
         out="$(os_check_raw)"
         if [[ "$(os_parse_state "$out")" != "unknown" ]]; then
             mkdir -p "$CACHE_DIR"
+            local held=""
+            [[ "$(os_parse_state "$out")" == "pending" ]] && held="$(os_held_only "$out")"
+            if [[ -n "$held" ]]; then
+                printf '%s\n' "$held" > "$OS_HELD_FILE"
+                out="No upgrade available."
+            else
+                rm -f "$OS_HELD_FILE"
+            fi
             printf '%s' "$out" > "$OS_CACHE_FILE"
             date +%s > "$OS_CACHE_TS_FILE"
             rm -f "$OS_ERROR_FILE"
@@ -581,8 +614,13 @@ userlocal_probe_version() {            # $1 = probe command line
     [[ "$1" != /* && -x "$script" ]] || return 0
     [[ "$(readlink -f "$script")" == "$(readlink -f "$root")"/* ]] || return 0
     shift
-    out="$(timeout 30 "$script" "$@" 2>/dev/null | head -1)" || return 0
-    [[ -n "$out" ]] || return 0
+    local err; mkdir -p "$CACHE_DIR"; err="$CACHE_DIR/userlocal-probe.stderr"
+    out="$(timeout 30 "$script" "$@" 2>"$err" | head -1)" || out=""
+    if [[ -z "$out" ]]; then
+        [[ -s "$err" ]] && _ul_set_error "${script##*/}: $(tail -1 "$err")"
+        rm -f "$err"; return 0
+    fi
+    rm -f "$err"
     mkdir -p "$USERLOCAL_TAG_CACHE"; printf '%s' "$out" > "$cache_f"
     printf '%s' "$out"
 }
